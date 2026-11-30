@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">LabStock</string>
+    <string name="search_placeholder">विद्यार्थी या सामान खोजें</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_inventory">सामान</string>
+    <string name="nav_students">विद्यार्थी</string>
+    <string name="nav_history">रिकॉर्ड</string>
+</resources>

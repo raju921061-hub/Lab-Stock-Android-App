@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="exports_cache" path="exports/" />
+    <files-path name="exports_files" path="exports/" />
+    <files-path name="qr_codes" path="qr_codes/" />
+    <files-path name="return_photos" path="return_photos/" />
+</paths>
