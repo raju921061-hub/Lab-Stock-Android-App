@@ -1,0 +1,6 @@
+{
+  "name": "LabStock",
+  "description": "Offline Liquid Glass electronics lab inventory, student component issuing, return tracking, and XLSX/PDF reporting app for ITI teachers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
