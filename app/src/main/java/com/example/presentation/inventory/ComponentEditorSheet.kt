@@ -52,11 +52,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.entities.InventoryEntity
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
-import com.example.ui.theme.AuroraPearl
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
+import com.example.ui.theme.neumorphicTextFieldColors
 import java.io.File
 
 private val DefaultCategories =
@@ -85,6 +83,7 @@ fun ComponentEditorSheet(
 ) {
   val context = LocalContext.current
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val isEdit = editingComponent != null
 
@@ -134,7 +133,8 @@ fun ComponentEditorSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = AuroraPearl,
+    containerColor = colors.sheetContainer,
+    contentColor = colors.inkPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
@@ -148,9 +148,10 @@ fun ComponentEditorSheet(
       Text(
         text = if (isEdit) strings.navInventory else strings.addComponent,
         style = MaterialTheme.typography.headlineSmall,
-        color = InkPrimary,
+        color = colors.inkPrimary,
       )
 
+      val fieldColors = neumorphicTextFieldColors()
       OutlinedTextField(
         value = name,
         onValueChange = {
@@ -161,6 +162,7 @@ fun ComponentEditorSheet(
         placeholder = { Text("Arduino Uno, Resistor, Multimeter…") },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
+        colors = fieldColors,
         modifier = Modifier.fillMaxWidth().testTag("component_name_input"),
       )
 
@@ -175,6 +177,7 @@ fun ComponentEditorSheet(
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
+          colors = fieldColors,
           modifier = Modifier.fillMaxWidth().testTag("component_qty_input"),
         )
       }
@@ -187,6 +190,7 @@ fun ComponentEditorSheet(
           placeholder = { Text("pcs / box / set") },
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
+          colors = fieldColors,
           modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
@@ -196,6 +200,7 @@ fun ComponentEditorSheet(
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
+          colors = fieldColors,
           modifier = Modifier.weight(1f),
         )
       }
@@ -203,7 +208,7 @@ fun ComponentEditorSheet(
       Text(
         text = strings.categoryOptionalLabel,
         style = MaterialTheme.typography.labelLarge,
-        color = InkSecondary,
+        color = colors.inkSecondary,
       )
       FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -223,13 +228,14 @@ fun ComponentEditorSheet(
         label = { Text(strings.categoryOptionalLabel) },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
+        colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
       )
 
       // Optional Reference Photo for offline Photo-Assisted Return Matching
       Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = colors.subCardFill,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
@@ -249,13 +255,13 @@ fun ComponentEditorSheet(
             Text(
               text = strings.referencePhotoTitle,
               style = MaterialTheme.typography.labelLarge,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
             Text(
               text =
                 if (photoBitmap != null) strings.referencePhotoAdded else strings.referencePhotoHint,
               style = MaterialTheme.typography.bodySmall,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
           if (photoBitmap != null) {
@@ -268,7 +274,7 @@ fun ComponentEditorSheet(
               Icon(
                 imageVector = Icons.Filled.DeleteOutline,
                 contentDescription = "Remove photo",
-                tint = LowStockCoral,
+                tint = colors.lowStock,
               )
             }
           }
@@ -282,7 +288,7 @@ fun ComponentEditorSheet(
             Icon(
               imageVector = Icons.Filled.AddPhotoAlternate,
               contentDescription = "Pick reference photo",
-              tint = InkPrimary,
+              tint = colors.inkPrimary,
             )
           }
         }
@@ -302,7 +308,7 @@ fun ComponentEditorSheet(
         Text(
           text = errorMsg!!,
           style = MaterialTheme.typography.bodySmall,
-          color = LowStockCoral,
+          color = colors.lowStock,
         )
       }
 

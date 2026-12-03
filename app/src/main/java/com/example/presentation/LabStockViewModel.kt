@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.entities.InventoryEntity
 import com.example.data.entities.StudentEntity
 import com.example.data.preferences.AppSettings
+import com.example.data.preferences.GlassQualityTier
 import com.example.data.preferences.LabStockPreferences
+import com.example.data.preferences.ThemeMode
 import com.example.data.repository.LabStockRepository
 import com.example.data.repository.OperationResult
 import com.example.domain.models.ActivityLogItem
@@ -22,6 +24,7 @@ import com.example.domain.models.UndoableStockAdjustment
 import com.example.domain.models.UniversalSearchResults
 import com.example.ui.theme.AppLanguage
 import com.example.utils.DateTimeUtils
+import com.example.utils.ExportStorageHelper
 import com.example.utils.OoxmlXlsxWriter
 import com.example.utils.PdfReportGenerator
 import com.example.utils.ReportSnapshot
@@ -405,6 +408,16 @@ class LabStockViewModel(
     viewModelScope.launch { preferences.updateDefaultLowStockThreshold(threshold) }
   }
 
+  fun saveGeneralSettings(name: String, threshold: Int, confirmationMessage: String) {
+    viewModelScope.launch {
+      val cleanName = name.trim().ifBlank { "LABSTOCK" }
+      val cleanThreshold = threshold.coerceAtLeast(0)
+      preferences.updateAppName(cleanName)
+      preferences.updateDefaultLowStockThreshold(cleanThreshold)
+      _feedback.tryEmit(UiFeedback.Success(confirmationMessage))
+    }
+  }
+
   fun updateHighContrastMode(enabled: Boolean) {
     viewModelScope.launch { preferences.updateHighContrastMode(enabled) }
   }
@@ -413,26 +426,61 @@ class LabStockViewModel(
     viewModelScope.launch { preferences.updateReduceMotion(enabled) }
   }
 
-  fun buildReportSnapshot(filter: ExportFilter): ReportSnapshot =
-    ReportSnapshot(
-      appName = settings.value.appName,
-      generatedAt = System.currentTimeMillis(),
+  fun updateThemeMode(themeMode: ThemeMode) {
+    viewModelScope.launch { preferences.updateThemeMode(themeMode) }
+  }
+
+  fun updateSpotlightIntensity(intensity: Float) {
+    viewModelScope.launch { preferences.updateSpotlightIntensity(intensity) }
+  }
+
+  fun updateGlassQualityTier(tier: GlassQualityTier) {
+    viewModelScope.launch { preferences.updateGlassQualityTier(tier) }
+  }
+
+  fun updateTeacherLockEnabled(enabled: Boolean, statusMessage: String? = null) {
+    viewModelScope.launch {
+      preferences.updateTeacherLockEnabled(enabled)
+      if (!statusMessage.isNullOrBlank()) {
+        _feedback.tryEmit(UiFeedback.Success(statusMessage))
+      }
+    }
+  }
+
+  fun emitSecurityError(message: String) {
+    _feedback.tryEmit(UiFeedback.Error(message))
+  }
+
+  fun emitSuccessFeedback(message: String) {
+    _feedback.tryEmit(UiFeedback.Success(message))
+  }
+
+  fun emitErrorFeedback(message: String) {
+    _feedback.tryEmit(UiFeedback.Error(message))
+  }
+
+  suspend fun buildLiveReportSnapshot(filter: ExportFilter): ReportSnapshot {
+    val currentSettings = settings.value
+    return repository.buildLiveReportSnapshot(
+      appName = currentSettings.appName,
       filter = filter,
-      summary = dashboardSummary.value,
-      components = allComponents.value,
-      students = allStudents.value,
-      logs = allLogs.value,
-      activeHoldings = activeHoldings.value,
+      language = currentSettings.language,
     )
+  }
 
   fun exportXlsxToUri(context: Context, uri: Uri, filter: ExportFilter) {
-    val snapshot = buildReportSnapshot(filter)
     viewModelScope.launch {
       val result =
         withContext(Dispatchers.IO) {
           runCatching {
+            val snapshot = buildLiveReportSnapshot(filter)
+            val buffer = java.io.ByteArrayOutputStream()
+            OoxmlXlsxWriter.writeWorkbook(snapshot, buffer)
+            val bytes = buffer.toByteArray()
+            check(bytes.isNotEmpty()) { "Generated Excel report is empty." }
             context.contentResolver.openOutputStream(uri)?.use { out ->
-              OoxmlXlsxWriter.writeWorkbook(snapshot, out)
+              out.write(bytes)
+              out.flush()
             } ?: error("Unable to open destination file.")
           }
         }
@@ -441,31 +489,54 @@ class LabStockViewModel(
           _feedback.tryEmit(UiFeedback.Success("Excel (.xlsx) report saved!"))
         },
         onFailure = {
-          _feedback.tryEmit(UiFeedback.Error("Excel export failed: ${it.localizedMessage}"))
+          _feedback.tryEmit(UiFeedback.Error("Excel export failed: ${it.localizedMessage ?: "I/O error"}"))
         },
       )
     }
   }
 
   fun exportPdfToUri(context: Context, uri: Uri, filter: ExportFilter) {
-    val snapshot = buildReportSnapshot(filter)
     viewModelScope.launch {
       val result =
         withContext(Dispatchers.IO) {
           runCatching {
+            val snapshot = buildLiveReportSnapshot(filter)
+            val buffer = java.io.ByteArrayOutputStream()
+            PdfReportGenerator.writePdfReport(snapshot, buffer)
+            val bytes = buffer.toByteArray()
+            check(bytes.isNotEmpty()) { "Generated PDF report is empty." }
             context.contentResolver.openOutputStream(uri)?.use { out ->
-              PdfReportGenerator.writePdfReport(snapshot, out)
+              out.write(bytes)
+              out.flush()
             } ?: error("Unable to open destination file.")
           }
         }
       result.fold(
         onSuccess = { _feedback.tryEmit(UiFeedback.Success("PDF report saved!")) },
         onFailure = {
-          _feedback.tryEmit(UiFeedback.Error("PDF export failed: ${it.localizedMessage}"))
+          _feedback.tryEmit(UiFeedback.Error("PDF export failed: ${it.localizedMessage ?: "I/O error"}"))
         },
       )
     }
   }
+
+  suspend fun saveReportToDownloads(
+    context: Context,
+    filter: ExportFilter,
+    isPdf: Boolean,
+  ): Result<ExportStorageHelper.SavedExportResult> =
+    withContext(Dispatchers.IO) {
+      val snapshot = buildLiveReportSnapshot(filter)
+      val ext = if (isPdf) "pdf" else "xlsx"
+      val mimeType = if (isPdf) ExportStorageHelper.MIME_PDF else ExportStorageHelper.MIME_XLSX
+      val safePrefix =
+        snapshot.appName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "labstock" }
+      val fileName = "${safePrefix}_report_${DateTimeUtils.formatFileStamp(snapshot.generatedAt)}.$ext"
+      ExportStorageHelper.saveToDownloads(context, fileName, mimeType) { out ->
+        if (isPdf) PdfReportGenerator.writePdfReport(snapshot, out)
+        else OoxmlXlsxWriter.writeWorkbook(snapshot, out)
+      }
+    }
 
   suspend fun createTempExportFile(
     context: Context,
@@ -474,18 +545,29 @@ class LabStockViewModel(
   ): Result<File> =
     withContext(Dispatchers.IO) {
       runCatching {
-        val snapshot = buildReportSnapshot(filter)
+        val snapshot = buildLiveReportSnapshot(filter)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        exportsDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(16)?.forEach {
+          runCatching { it.delete() }
+        }
         val ext = if (isPdf) "pdf" else "xlsx"
+        val safePrefix =
+          snapshot.appName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "labstock" }
         val file =
           File(
             exportsDir,
-            "${snapshot.appName.lowercase().replace(" ", "_")}_report_${DateTimeUtils.formatFileStamp(snapshot.generatedAt)}.$ext",
+            "${safePrefix}_report_${DateTimeUtils.formatFileStamp(snapshot.generatedAt)}.$ext",
           )
+        val buffer = java.io.ByteArrayOutputStream()
+        if (isPdf) PdfReportGenerator.writePdfReport(snapshot, buffer)
+        else OoxmlXlsxWriter.writeWorkbook(snapshot, buffer)
+        val bytes = buffer.toByteArray()
+        check(bytes.isNotEmpty()) { "Generated report file is empty." }
         file.outputStream().use { out ->
-          if (isPdf) PdfReportGenerator.writePdfReport(snapshot, out)
-          else OoxmlXlsxWriter.writeWorkbook(snapshot, out)
+          out.write(bytes)
+          out.flush()
         }
+        check(file.exists() && file.length() > 0L) { "Generated report file is empty." }
         file
       }
     }
@@ -540,7 +622,7 @@ class LabStockViewModel(
             if (copied == null) {
               OperationResult.Error("Unable to read backup file.")
             } else {
-              repository.restoreBackupFile(tempFile)
+              repository.restoreBackupFile(tempFile, context)
             }
           } catch (e: Exception) {
             OperationResult.Error("Could not open backup: ${e.localizedMessage}")

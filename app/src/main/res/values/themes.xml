@@ -4,4 +4,11 @@
     <style name="Theme.LabStock" parent="android:Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowBackground">@color/aurora_pearl</item>
     </style>
+
+    <style name="Theme.LabStock.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_obsidian</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_lab_stock_logo</item>
+        <item name="windowSplashScreenAnimationDuration">750</item>
+        <item name="postSplashScreenTheme">@style/Theme.LabStock</item>
+    </style>
 </resources>

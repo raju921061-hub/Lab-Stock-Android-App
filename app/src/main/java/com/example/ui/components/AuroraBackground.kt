@@ -1,159 +1,126 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.ui.theme.LightAuroraPalette
 import com.example.ui.theme.LocalGlassDesignConfig
-import kotlin.math.cos
-import kotlin.math.sin
+import com.example.ui.theme.LocalLabStockColors
+import com.example.ui.theme.NeumorphicDarkPalette
+import com.example.ui.theme.NeumorphicLightPalette
 
+/**
+ * Unified Soft-Matte hardware canvas backdrop:
+ * - Light Mode: Warm alabaster matte stone (#EAE9E5 -> #E4E3DF) with ultra-fine matte grain.
+ * - Dark Mode: Deep matte obsidian slate (#1C1E22 -> #181A1E) with warm-neutral overhead ambient glow.
+ */
 @Composable
 fun AuroraBackground(
   modifier: Modifier = Modifier,
-  touchFocalOffset: Offset = Offset.Zero,
+  @Suppress("UNUSED_PARAMETER") touchFocalOffset: Offset = Offset.Zero,
 ) {
   val glassConfig = LocalGlassDesignConfig.current
-  val lifecycleOwner = LocalLifecycleOwner.current
-  var isResumed by remember {
-    mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-  }
+  val colors = LocalLabStockColors.current
+  val animDuration = if (glassConfig.reduceMotion) 0 else 360
 
-  DisposableEffect(lifecycleOwner) {
-    val observer = LifecycleEventObserver { _, event ->
-      when (event) {
-        Lifecycle.Event.ON_RESUME -> isResumed = true
-        Lifecycle.Event.ON_PAUSE,
-        Lifecycle.Event.ON_STOP -> isResumed = false
-        else -> Unit
-      }
-    }
-    lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-  }
+  val topColor by
+    animateColorAsState(
+      targetValue =
+        when {
+          glassConfig.highContrast -> colors.canvasBase
+          glassConfig.isDark -> NeumorphicDarkPalette.CanvasBase
+          else -> NeumorphicLightPalette.CanvasTop
+        },
+      animationSpec = tween(durationMillis = animDuration),
+      label = "canvas_top",
+    )
 
-  val shouldAnimate = !glassConfig.reduceMotion && !glassConfig.highContrast && isResumed
-
-  val phase =
-    if (shouldAnimate) {
-      val transition = rememberInfiniteTransition(label = "aurora_drift")
-      val animatedPhase by
-        transition.animateFloat(
-          initialValue = 0f,
-          targetValue = (2f * Math.PI).toFloat(),
-          animationSpec =
-            infiniteRepeatable(
-              animation = tween(durationMillis = 24000, easing = LinearEasing),
-              repeatMode = RepeatMode.Restart,
-            ),
-          label = "aurora_phase",
-        )
-      animatedPhase
-    } else {
-      0.7f
-    }
+  val bottomColor by
+    animateColorAsState(
+      targetValue =
+        when {
+          glassConfig.highContrast -> colors.canvasBase
+          glassConfig.isDark -> NeumorphicDarkPalette.CanvasDeep
+          else -> NeumorphicLightPalette.CanvasBottom
+        },
+      animationSpec = tween(durationMillis = animDuration),
+      label = "canvas_bottom",
+    )
 
   Box(
     modifier =
       modifier
         .fillMaxSize()
-        .background(brush = LightAuroraPalette.CanvasBackdropGradient)
-  ) {
-    if (!glassConfig.highContrast) {
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val touchShiftX = (touchFocalOffset.x * 0.03f).coerceIn(-24f, 24f)
-        val touchShiftY = (touchFocalOffset.y * 0.03f).coerceIn(-24f, 24f)
+        .background(Brush.verticalGradient(colors = listOf(topColor, bottomColor)))
+        .then(
+          if (!glassConfig.highContrast) {
+            Modifier.drawWithCache {
+              val w = size.width
+              val h = size.height
+              val intensity = glassConfig.spotlightIntensity.coerceIn(0.5f, 1.5f)
+              val spotCenter = Offset(x = w * 0.5f, y = -h * 0.06f)
+              val spotRadius = maxOf(w * 1.10f, h * 0.55f).coerceAtLeast(1f)
+              val darkSpotBrush =
+                Brush.radialGradient(
+                  colorStops =
+                    arrayOf(
+                      0.0f to Color(0x26FFFFFF).copy(alpha = (0.15f * intensity).coerceIn(0.06f, 0.22f)),
+                      0.46f to Color(0x12FFFFFF).copy(alpha = (0.06f * intensity).coerceIn(0.02f, 0.10f)),
+                      1.0f to Color.Transparent,
+                    ),
+                  center = spotCenter,
+                  radius = spotRadius,
+                )
 
-        // Ice blue top-left aurora glow behind top search bar
-        val c1 =
-          Offset(
-            x = w * (0.22f + 0.07f * cos(phase)) + touchShiftX,
-            y = h * (0.12f + 0.05f * sin(phase)) + touchShiftY,
-          )
-        drawCircle(
-          brush =
-            Brush.radialGradient(
-              colors = listOf(LightAuroraPalette.AuroraIceBlue.copy(alpha = 0.92f), Color.Transparent),
-              center = c1,
-              radius = w * 0.78f,
-            ),
-          radius = w * 0.78f,
-          center = c1,
-        )
+              // Deterministic subtle matte paper/anodized grain points (lightweight, cached per size)
+              val stepPx = 14f
+              val grainLight =
+                if (glassConfig.isDark) Color.White.copy(alpha = 0.018f)
+                else Color.White.copy(alpha = 0.22f)
+              val grainDark =
+                if (glassConfig.isDark) Color.Black.copy(alpha = 0.08f)
+                else Color(0xFF9C9A93).copy(alpha = 0.045f)
 
-        // Soft lavender upper-right aurora glow
-        val c2 =
-          Offset(
-            x = w * (0.84f + 0.05f * sin(phase + 1.2f)) - touchShiftX,
-            y = h * (0.20f + 0.06f * cos(phase + 0.8f)) + touchShiftY,
-          )
-        drawCircle(
-          brush =
-            Brush.radialGradient(
-              colors = listOf(LightAuroraPalette.AuroraLavender.copy(alpha = 0.88f), Color.Transparent),
-              center = c2,
-              radius = w * 0.72f,
-            ),
-          radius = w * 0.72f,
-          center = c2,
-        )
+              val lightDots = mutableListOf<Offset>()
+              val darkDots = mutableListOf<Offset>()
+              var seed = 1337
+              var y = 6f
+              while (y < h && lightDots.size < 1600) {
+                var x = 6f
+                while (x < w && lightDots.size < 1600) {
+                  seed = (seed * 1664525 + 1013904223)
+                  val jx = ((seed ushr 16) and 0x7) - 3.5f
+                  val jy = ((seed ushr 8) and 0x7) - 3.5f
+                  val pt = Offset((x + jx).coerceIn(0f, w), (y + jy).coerceIn(0f, h))
+                  if ((seed and 1) == 0) lightDots.add(pt) else darkDots.add(pt)
+                  x += stepPx
+                }
+                y += stepPx
+              }
 
-        // Subtle mint mid-left glow
-        val c3 =
-          Offset(
-            x = w * (0.26f + 0.06f * sin(phase + 2.4f)),
-            y = h * (0.58f + 0.05f * cos(phase + 1.9f)),
-          )
-        drawCircle(
-          brush =
-            Brush.radialGradient(
-              colors = listOf(LightAuroraPalette.AuroraMint.copy(alpha = 0.82f), Color.Transparent),
-              center = c3,
-              radius = w * 0.68f,
-            ),
-          radius = w * 0.68f,
-          center = c3,
+              onDrawBehind {
+                if (glassConfig.isDark) {
+                  drawRect(brush = darkSpotBrush)
+                }
+                for (pt in lightDots) {
+                  drawCircle(color = grainLight, radius = 0.75f, center = pt)
+                }
+                for (pt in darkDots) {
+                  drawCircle(color = grainDark, radius = 0.75f, center = pt)
+                }
+              }
+            }
+          } else {
+            Modifier
+          }
         )
-
-        // Warm peach & lavender lower glow behind floating bottom capsule
-        val c4 =
-          Offset(
-            x = w * (0.76f + 0.06f * cos(phase + 3.1f)),
-            y = h * (0.86f + 0.04f * sin(phase + 2.7f)),
-          )
-        drawCircle(
-          brush =
-            Brush.radialGradient(
-              colors = listOf(LightAuroraPalette.AuroraWarmPeach.copy(alpha = 0.78f), Color.Transparent),
-              center = c4,
-              radius = w * 0.72f,
-            ),
-          radius = w * 0.72f,
-          center = c4,
-        )
-      }
-    }
-  }
+  )
 }

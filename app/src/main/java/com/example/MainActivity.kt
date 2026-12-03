@@ -1,15 +1,19 @@
 package com.example
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.View
+import android.view.animation.AccelerateInterpolator
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,14 +42,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.animation.doOnEnd
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -59,6 +63,7 @@ import com.example.data.database.LabStockDatabase
 import com.example.data.entities.InventoryEntity
 import com.example.data.entities.StudentEntity
 import com.example.data.preferences.LabStockPreferences
+import com.example.data.preferences.ThemeMode
 import com.example.data.repository.LabStockRepository
 import com.example.domain.models.IssuedHolding
 import com.example.presentation.LabStockViewModel
@@ -86,25 +91,47 @@ import com.example.presentation.settings.SettingsScreen
 import com.example.presentation.students.StudentDetailScreen
 import com.example.presentation.students.StudentEditorSheet
 import com.example.presentation.students.StudentsScreen
+import com.example.security.BiometricAuthHelper
+import com.example.security.SecureWindowEffect
+import com.example.security.SecurityUtils
 import com.example.ui.components.AuroraBackground
 import com.example.ui.components.FloatingGlassNavBar
+import com.example.ui.components.LabStockAnimatedLogo
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.TopDestination
+import com.example.ui.glass.obsidianPrismSpotlightOverlay
 import com.example.ui.theme.AuroraIceBlue
 import com.example.ui.theme.AuroraLavender
 import com.example.ui.theme.AuroraPearl
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.LabStockTheme
+import com.example.ui.theme.LocalLabStockColors
+import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.NeumorphicDarkPalette
+import com.example.ui.theme.NeumorphicLightPalette
+import com.example.ui.theme.ObsidianPrismPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    val splashScreen = installSplashScreen()
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+
+    splashScreen.setOnExitAnimationListener { splashViewProvider ->
+      val splashView = splashViewProvider.view
+      val fadeOut = ObjectAnimator.ofFloat(splashView, View.ALPHA, 1f, 0f)
+      val scaleX = ObjectAnimator.ofFloat(splashView, View.SCALE_X, 1f, 1.04f)
+      val scaleY = ObjectAnimator.ofFloat(splashView, View.SCALE_Y, 1f, 1.04f)
+      AnimatorSet().apply {
+        playTogether(fadeOut, scaleX, scaleY)
+        interpolator = AccelerateInterpolator()
+        duration = 240L
+        doOnEnd { splashViewProvider.remove() }
+        start()
+      }
+    }
 
     val database = LabStockDatabase.getInstance(applicationContext)
     val repository = LabStockRepository(database)
@@ -191,9 +218,61 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
 
   LabStockTheme(
     language = settings.language,
+    themeMode = settings.themeMode,
+    spotlightIntensity = settings.spotlightIntensity,
+    glassQualityTier = settings.glassQualityTier,
     highContrast = settings.highContrastMode,
     reduceMotion = settings.reduceMotion,
   ) {
+    val labColors = LocalLabStockColors.current
+    val strings = LocalStrings.current
+    val integrityReport = remember(context) { SecurityUtils.assessRuntimeIntegrity(context) }
+    SecureWindowEffect(enabled = false)
+
+    fun runWithTeacherAuth(onAuthorized: () -> Unit) {
+      if (!settings.teacherLockEnabled) {
+        onAuthorized()
+        return
+      }
+      val activity = context as? FragmentActivity
+      if (activity == null) {
+        viewModel.emitSecurityError(strings.biometricUnavailableError)
+        return
+      }
+      BiometricAuthHelper.authenticateTeacher(
+        activity = activity,
+        title = strings.biometricPromptTitle,
+        subtitle = strings.biometricPromptSubtitle,
+        unavailableMessage = strings.biometricUnavailableError,
+        onSuccess = onAuthorized,
+        onError = { msg -> viewModel.emitSecurityError(msg) },
+      )
+    }
+
+    fun handleToggleTeacherLock(enable: Boolean) {
+      val activity = context as? FragmentActivity
+      if (enable) {
+        if (activity == null || !BiometricAuthHelper.canAuthenticate(activity)) {
+          viewModel.emitSecurityError(strings.biometricUnavailableError)
+          return
+        }
+        BiometricAuthHelper.authenticateTeacher(
+          activity = activity,
+          title = strings.biometricPromptTitle,
+          subtitle = strings.biometricPromptSubtitle,
+          unavailableMessage = strings.biometricUnavailableError,
+          onSuccess = {
+            viewModel.updateTeacherLockEnabled(true, strings.teacherLockEnabledMsg)
+          },
+          onError = { msg -> viewModel.emitSecurityError(msg) },
+        )
+      } else {
+        runWithTeacherAuth {
+          viewModel.updateTeacherLockEnabled(false, strings.teacherLockDisabledMsg)
+        }
+      }
+    }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
@@ -229,6 +308,10 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
 
     Box(modifier = Modifier.fillMaxSize()) {
       Scaffold(
+        modifier =
+          Modifier.fillMaxSize()
+            .obsidianPrismSpotlightOverlay()
+            .testTag("obsidian_prism_spotlight_overlay"),
         containerColor = Color.Transparent,
         snackbarHost = {
           SnackbarHost(
@@ -239,12 +322,12 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
           ) { data ->
             Snackbar(
               shape = RoundedCornerShape(18.dp),
-              containerColor = InkPrimary,
-              contentColor = Color.White,
+              containerColor = if (labColors.isDark) labColors.subCardFill else labColors.inkPrimary,
+              contentColor = if (labColors.isDark) labColors.inkPrimary else Color.White,
               action = {
                 data.visuals.actionLabel?.let { label ->
                   TextButton(onClick = { data.performAction() }) {
-                    Text(label, color = AuroraIceBlue)
+                    Text(label, color = if (labColors.isDark) labColors.cerulean else AuroraIceBlue)
                   }
                 }
               },
@@ -276,7 +359,14 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   onSearchQueryChange = viewModel::updateSearchQuery,
                   onSubmitSearch = viewModel::submitSearch,
                   onClearSearchHistory = viewModel::clearSearchHistory,
-                  onOpenSettings = { navController.navigate(SettingsRoute) },
+                  onToggleDarkMode = { enableDark ->
+                    viewModel.updateThemeMode(if (enableDark) ThemeMode.DARK else ThemeMode.LIGHT)
+                  },
+                  onOpenSettings = {
+                    runWithTeacherAuth {
+                      navController.navigate(SettingsRoute) { launchSingleTop = true }
+                    }
+                  },
                   onIssueClick = {
                     issuePreselectStudentId = null
                     issuePreselectComponentId = null
@@ -297,7 +387,9 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   },
                   onStudentClick = { id -> navController.navigate(StudentDetailRoute(id)) },
                   onComponentClick = { id -> navController.navigate(ComponentDetailRoute(id)) },
-                  onUpdateThreshold = viewModel::updateLowStockThreshold,
+                  onUpdateThreshold = { compId, thresh ->
+                    runWithTeacherAuth { viewModel.updateLowStockThreshold(compId, thresh) }
+                  },
                   onViewAllHistory = { navigateTop(TopDestination.HISTORY) },
                   onViewInventory = { navigateTop(TopDestination.INVENTORY) },
                 )
@@ -313,7 +405,7 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   },
                   onComponentClick = { id -> navController.navigate(ComponentDetailRoute(id)) },
                   onQuickIncreaseStock = { item ->
-                    viewModel.adjustStock(item.id, 1, "Quick +1 stock")
+                    runWithTeacherAuth { viewModel.adjustStock(item.id, 1, "Quick +1 stock") }
                   },
                 )
               }
@@ -335,10 +427,14 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                 HistoryScreen(
                   logs = logs,
                   hazeState = auroraHazeState,
-                  onOpenExportCenter = { navController.navigate(ReportsRoute) },
+                  onOpenExportCenter = {
+                    navController.navigate(ReportsRoute) { launchSingleTop = true }
+                  },
                   onStudentClick = { id -> navController.navigate(StudentDetailRoute(id)) },
                   onComponentClick = { id -> navController.navigate(ComponentDetailRoute(id)) },
-                  onDeleteReturnPhoto = viewModel::deleteReturnPhoto,
+                  onDeleteReturnPhoto = { logId ->
+                    runWithTeacherAuth { viewModel.deleteReturnPhoto(logId) }
+                  },
                   onOpenIssueQr = { issueLogId -> navController.navigate(IssueQrRoute(issueLogId)) },
                 )
               }
@@ -365,14 +461,22 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   hazeState = auroraHazeState,
                   onBack = { navController.popBackStack() },
                   onEdit = { item ->
-                    editingComponent = item
-                    showComponentEditor = true
+                    runWithTeacherAuth {
+                      editingComponent = item
+                      showComponentEditor = true
+                    }
                   },
                   onDelete = { item ->
-                    viewModel.deleteComponent(item) { navController.popBackStack() }
+                    runWithTeacherAuth {
+                      viewModel.deleteComponent(item) { navController.popBackStack() }
+                    }
                   },
-                  onAdjustStock = viewModel::adjustStock,
-                  onUpdateThreshold = viewModel::updateLowStockThreshold,
+                  onAdjustStock = { compId, delta, notes ->
+                    runWithTeacherAuth { viewModel.adjustStock(compId, delta, notes) }
+                  },
+                  onUpdateThreshold = { compId, thresh ->
+                    runWithTeacherAuth { viewModel.updateLowStockThreshold(compId, thresh) }
+                  },
                   onIssueComponent = { compId ->
                     issuePreselectStudentId = null
                     issuePreselectComponentId = compId
@@ -403,10 +507,16 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   hazeState = auroraHazeState,
                   onBack = { navController.popBackStack() },
                   onEdit = { s ->
-                    editingStudent = s
-                    showStudentEditor = true
+                    runWithTeacherAuth {
+                      editingStudent = s
+                      showStudentEditor = true
+                    }
                   },
-                  onDelete = { s -> viewModel.deleteStudent(s) { navController.popBackStack() } },
+                  onDelete = { s ->
+                    runWithTeacherAuth {
+                      viewModel.deleteStudent(s) { navController.popBackStack() }
+                    }
+                  },
                   onIssueToStudent = { studId ->
                     issuePreselectStudentId = studId
                     issuePreselectComponentId = null
@@ -447,6 +557,11 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   onCreateTempExportFile = { filter, isPdf ->
                     viewModel.createTempExportFile(context, filter, isPdf)
                   },
+                  onSaveReportToDownloads = { filter, isPdf ->
+                    viewModel.saveReportToDownloads(context, filter, isPdf)
+                  },
+                  onExportSuccess = viewModel::emitSuccessFeedback,
+                  onExportError = viewModel::emitErrorFeedback,
                 )
               }
 
@@ -455,20 +570,40 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
                   settings = settings,
                   hazeState = auroraHazeState,
                   onBack = { navController.popBackStack() },
-                  onOpenReports = { navController.navigate(ReportsRoute) },
+                  onOpenReports = {
+                    navController.navigate(ReportsRoute) { launchSingleTop = true }
+                  },
                   onUpdateAppName = viewModel::updateAppName,
                   onUpdateLanguage = viewModel::updateLanguage,
+                  onUpdateThemeMode = viewModel::updateThemeMode,
+                  onUpdateSpotlightIntensity = viewModel::updateSpotlightIntensity,
+                  onUpdateGlassQualityTier = viewModel::updateGlassQualityTier,
                   onUpdateDefaultThreshold = viewModel::updateDefaultLowStockThreshold,
                   onUpdateHighContrast = viewModel::updateHighContrastMode,
                   onUpdateReduceMotion = viewModel::updateReduceMotion,
+                  onToggleTeacherLock = ::handleToggleTeacherLock,
+                  onRequireAuthForAction = ::runWithTeacherAuth,
+                  integrityReport = integrityReport,
                   onExportXlsxUri = { uri, filter -> viewModel.exportXlsxToUri(context, uri, filter) },
                   onExportPdfUri = { uri, filter -> viewModel.exportPdfToUri(context, uri, filter) },
                   onCreateTempExportFile = { filter, isPdf ->
                     viewModel.createTempExportFile(context, filter, isPdf)
                   },
-                  onExportDbBackupUri = { uri -> viewModel.exportRoomDatabaseToUri(context, uri) },
-                  onExportBackupUri = { uri -> viewModel.exportBackupToUri(context, uri) },
-                  onRestoreBackupUri = { uri -> viewModel.restoreBackupFromUri(context, uri) },
+                  onExportDbBackupUri = { uri ->
+                    runWithTeacherAuth { viewModel.exportRoomDatabaseToUri(context, uri) }
+                  },
+                  onExportBackupUri = { uri ->
+                    runWithTeacherAuth { viewModel.exportBackupToUri(context, uri) }
+                  },
+                  onRestoreBackupUri = { uri ->
+                    runWithTeacherAuth { viewModel.restoreBackupFromUri(context, uri) }
+                  },
+                  onSaveGeneralSettings = viewModel::saveGeneralSettings,
+                  onSaveReportToDownloads = { filter, isPdf ->
+                    viewModel.saveReportToDownloads(context, filter, isPdf)
+                  },
+                  onFeedbackSuccess = viewModel::emitSuccessFeedback,
+                  onFeedbackError = viewModel::emitErrorFeedback,
                 )
               }
             }
@@ -495,13 +630,26 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
           modifier =
             Modifier.fillMaxSize()
               .background(
-                Brush.linearGradient(listOf(AuroraPearl, AuroraIceBlue, AuroraLavender))
+                if (labColors.isDark) {
+                  Brush.verticalGradient(
+                    listOf(
+                      NeumorphicDarkPalette.CanvasBase,
+                      NeumorphicDarkPalette.CanvasDeep,
+                    )
+                  )
+                } else {
+                  Brush.verticalGradient(
+                    listOf(
+                      NeumorphicLightPalette.CanvasTop,
+                      NeumorphicLightPalette.CanvasBottom,
+                    )
+                  )
+                }
               ),
           contentAlignment = Alignment.Center,
         ) {
           LiquidGlassSurface(
             cornerRadius = 32.dp,
-            surfaceAlpha = 0.72f,
             elevation = 16.dp,
             modifier = Modifier.padding(32.dp),
           ) {
@@ -510,22 +658,23 @@ fun LabStockAppRoot(viewModel: LabStockViewModel) {
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.Center,
             ) {
-              Image(
-                painter = painterResource(id = R.drawable.labstock_icon_art),
+              LabStockAnimatedLogo(
                 contentDescription = settings.appName,
-                modifier = Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)),
+                reduceMotion = settings.reduceMotion,
+                interactive = false,
+                modifier = Modifier.size(86.dp),
               )
               Spacer(modifier = Modifier.height(16.dp))
               Text(
                 text = settings.appName,
                 style = MaterialTheme.typography.displaySmall,
-                color = CeruleanDeep,
+                color = labColors.cerulean,
               )
               Spacer(modifier = Modifier.height(4.dp))
               Text(
                 text = "Electronics Lab Inventory",
                 style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
+                color = labColors.inkSecondary,
               )
             }
           }

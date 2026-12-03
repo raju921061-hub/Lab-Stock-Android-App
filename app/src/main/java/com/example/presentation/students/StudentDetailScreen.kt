@@ -52,17 +52,8 @@ import com.example.presentation.issue.QrTicketDialog
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.SectionHeaderRow
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.IndigoAccent
-import com.example.ui.theme.IndigoSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
 import com.example.utils.DateTimeUtils
 import dev.chrisbanes.haze.HazeState
 
@@ -81,6 +72,7 @@ fun StudentDetailScreen(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   var showDeleteConfirm by remember { mutableStateOf(false) }
   var qrHoldingDialog by remember { mutableStateOf<IssuedHolding?>(null) }
 
@@ -101,24 +93,28 @@ fun StudentDetailScreen(
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("back_button")) {
-              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+              Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = colors.inkPrimary,
+              )
             }
             Text(
               text = strings.studentLabel,
               style = MaterialTheme.typography.headlineSmall,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
           }
           if (student != null) {
             Row {
               IconButton(onClick = { onEdit(student) }) {
-                Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = IndigoAccent)
+                Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = colors.indigo)
               }
               IconButton(onClick = { showDeleteConfirm = true }) {
                 Icon(
                   Icons.Filled.DeleteOutline,
                   contentDescription = "Delete",
-                  tint = LowStockCoral,
+                  tint = colors.lowStock,
                 )
               }
             }
@@ -132,6 +128,7 @@ fun StudentDetailScreen(
             Text(
               text = strings.recordNotFoundStudent,
               style = MaterialTheme.typography.bodyLarge,
+              color = colors.inkPrimary,
               modifier = Modifier.padding(20.dp),
             )
           }
@@ -141,8 +138,8 @@ fun StudentDetailScreen(
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 26.dp,
-            surfaceAlpha = 0.62f,
-            accentBorderColor = IndigoAccent,
+            surfaceAlpha = if (colors.isDark) 0.62f else 0.54f,
+            accentBorderColor = colors.indigo,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -155,13 +152,13 @@ fun StudentDetailScreen(
                     .joinToString("") { it.first().uppercase() }
                     .ifBlank { "S" }
                 Box(
-                  modifier = Modifier.size(58.dp).clip(CircleShape).background(IndigoSoft),
+                  modifier = Modifier.size(58.dp).clip(CircleShape).background(colors.indigoSoft),
                   contentAlignment = Alignment.Center,
                 ) {
                   Text(
                     text = initials,
                     style = MaterialTheme.typography.headlineSmall,
-                    color = IndigoAccent,
+                    color = colors.indigo,
                   )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
@@ -169,12 +166,12 @@ fun StudentDetailScreen(
                   Text(
                     text = student.studentName,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text = "Roll No. ${student.rollNumber}",
                     style = MaterialTheme.typography.titleSmall,
-                    color = IndigoAccent,
+                    color = colors.indigo,
                   )
                   Text(
                     text =
@@ -183,7 +180,7 @@ fun StudentDetailScreen(
                         .distinct()
                         .joinToString(" • "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
+                    color = colors.inkSecondary,
                   )
                 }
               }
@@ -208,7 +205,7 @@ fun StudentDetailScreen(
               Text(
                 text = strings.noActiveIssuesMessage,
                 style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
+                color = colors.inkSecondary,
                 modifier = Modifier.padding(16.dp),
               )
             }
@@ -218,8 +215,8 @@ fun StudentDetailScreen(
             LiquidGlassSurface(
               hazeState = hazeState,
               cornerRadius = 22.dp,
-              surfaceAlpha = 0.58f,
-              accentBorderColor = IssuedOrange,
+              surfaceAlpha = if (colors.isDark) 0.58f else 0.52f,
+              accentBorderColor = colors.issued,
               onClick = { onComponentClick(holding.componentId) },
               modifier = Modifier.fillMaxWidth(),
             ) {
@@ -231,7 +228,7 @@ fun StudentDetailScreen(
                   Text(
                     text = holding.componentName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text =
@@ -239,7 +236,7 @@ fun StudentDetailScreen(
                         "${strings.pendingReturnLabel}: ${holding.outstandingQuantity} / ${holding.issuedQuantity} ${holding.unit}"
                       else "${strings.componentQtyLabel}: ${holding.outstandingQuantity} ${holding.unit}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = IssuedOrange,
+                    color = colors.issued,
                   )
                   Text(
                     text =
@@ -249,7 +246,7 @@ fun StudentDetailScreen(
                         holding.offsetSeconds,
                       ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted,
+                    color = colors.inkMuted,
                   )
                 }
                 if (!holding.issueCode.isNullOrBlank()) {
@@ -262,14 +259,14 @@ fun StudentDetailScreen(
                     Icon(
                       imageVector = Icons.Filled.QrCode2,
                       contentDescription = strings.qrStickerTitle,
-                      tint = CeruleanDeep,
+                      tint = colors.cerulean,
                     )
                   }
                 }
                 GlassPrimaryButton(
                   text = strings.returnComponent,
                   icon = Icons.Filled.AssignmentReturn,
-                  containerColor = MintSuccess,
+                  containerColor = colors.mint,
                   onClick = { onReturnHolding(holding) },
                   modifier = Modifier.testTag("return_holding_${holding.issueLogId}"),
                 )
@@ -286,7 +283,7 @@ fun StudentDetailScreen(
             LiquidGlassSurface(
               hazeState = hazeState,
               cornerRadius = 20.dp,
-              surfaceAlpha = 0.54f,
+              surfaceAlpha = if (colors.isDark) 0.54f else 0.48f,
               onClick = { onComponentClick(record.componentId) },
               modifier = Modifier.fillMaxWidth(),
             ) {
@@ -299,21 +296,21 @@ fun StudentDetailScreen(
                   Text(
                     text = record.componentName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text =
                       "${record.issuedQuantity} ${record.unit} • ${DateTimeUtils.formatTransactionDateTime(record.issuedAt, record.zoneId, record.offsetSeconds)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
+                    color = colors.inkSecondary,
                   )
                 }
-                Surface(shape = RoundedCornerShape(10.dp), color = MintSuccessSoft) {
+                Surface(shape = RoundedCornerShape(10.dp), color = colors.mintSoft) {
                   Text(
                     text = strings.returned,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MintSuccess,
+                    color = colors.mint,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                   )
                 }
@@ -351,6 +348,9 @@ fun StudentDetailScreen(
     val activeUnits = activeIssues.sumOf { it.outstandingQuantity }
     AlertDialog(
       onDismissRequest = { showDeleteConfirm = false },
+      containerColor = colors.dialogContainer,
+      titleContentColor = colors.inkPrimary,
+      textContentColor = colors.inkSecondary,
       title = { Text("${strings.deleteLabel}: ${student.studentName}?") },
       text = {
         Text(
@@ -367,7 +367,7 @@ fun StudentDetailScreen(
             onDelete(student)
           },
         ) {
-          Text(strings.deleteLabel, color = LowStockCoral)
+          Text(strings.deleteLabel, color = colors.lowStock)
         }
       },
       dismissButton = {

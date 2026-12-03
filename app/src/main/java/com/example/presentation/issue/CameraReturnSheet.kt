@@ -89,19 +89,9 @@ import com.example.domain.models.QrLookupResult
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
 import com.example.ui.components.SuccessFeedbackBanner
-import com.example.ui.theme.AuroraPearl
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.LowStockCoralSoft
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.neumorphicTextFieldColors
 import com.example.utils.DateTimeUtils
 import com.example.utils.QrCodeUtils
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -141,6 +131,7 @@ fun CameraReturnSheet(
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val scope = rememberCoroutineScope()
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -175,16 +166,21 @@ fun CameraReturnSheet(
 
   fun handleQrValue(rawQr: String) {
     if (isProcessing) return
+    val sanitizedQr = QrCodeUtils.sanitizeAndValidateIssueQr(rawQr)
+    if (sanitizedQr == null) {
+      stage = CameraReturnStage.InvalidQr(QrCodeUtils.sanitizeForDisplay(rawQr), alreadyReturned = null)
+      return
+    }
     isProcessing = true
     errorMsg = null
     scope.launch {
-      when (val result = onLookupQr(rawQr)) {
+      when (val result = onLookupQr(sanitizedQr)) {
         is QrLookupResult.FoundActive -> {
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           stage = CameraReturnStage.ConfirmHolding(result.holding, photoPath = null)
         }
         is QrLookupResult.AlreadyReturned -> {
-          stage = CameraReturnStage.InvalidQr(rawQr, alreadyReturned = result.holding)
+          stage = CameraReturnStage.InvalidQr(sanitizedQr, alreadyReturned = result.holding)
         }
         is QrLookupResult.InvalidOrUnknown -> {
           stage = CameraReturnStage.InvalidQr(result.scannedCode, alreadyReturned = null)
@@ -209,7 +205,8 @@ fun CameraReturnSheet(
       onDismiss()
     },
     sheetState = sheetState,
-    containerColor = AuroraPearl,
+    containerColor = colors.sheetContainer,
+    contentColor = colors.inkPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
@@ -222,13 +219,13 @@ fun CameraReturnSheet(
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-          modifier = Modifier.size(40.dp).clip(CircleShape).background(MintSuccessSoft),
+          modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.mintSoft),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = Icons.Filled.QrCodeScanner,
             contentDescription = null,
-            tint = MintSuccess,
+            tint = colors.mint,
           )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -236,12 +233,12 @@ fun CameraReturnSheet(
           Text(
             text = strings.cameraReturn,
             style = MaterialTheme.typography.headlineSmall,
-            color = InkPrimary,
+            color = colors.inkPrimary,
           )
           Text(
             text = strings.cameraGuideHeader,
             style = MaterialTheme.typography.bodySmall,
-            color = InkSecondary,
+            color = colors.inkSecondary,
           )
         }
       }
@@ -252,7 +249,7 @@ fun CameraReturnSheet(
         if (!hasPermission) {
           Surface(
             shape = RoundedCornerShape(22.dp),
-            color = Color.White,
+            color = colors.subCardFill,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -263,20 +260,20 @@ fun CameraReturnSheet(
               Icon(
                 imageVector = Icons.Filled.CameraAlt,
                 contentDescription = null,
-                tint = CeruleanDeep,
+                tint = colors.cerulean,
                 modifier = Modifier.size(42.dp),
               )
               Text(
                 text = strings.cameraPermissionTitle,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = InkPrimary,
+                color = colors.inkPrimary,
                 textAlign = TextAlign.Center,
               )
               Text(
                 text = strings.cameraPermissionRationale,
                 style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
+                color = colors.inkSecondary,
                 textAlign = TextAlign.Center,
               )
               GlassPrimaryButton(
@@ -330,7 +327,7 @@ fun CameraReturnSheet(
                 Text(
                   text = errorMsg!!,
                   style = MaterialTheme.typography.bodySmall,
-                  color = LowStockCoral,
+                  color = colors.lowStock,
                 )
               }
 
@@ -347,7 +344,7 @@ fun CameraReturnSheet(
             is CameraReturnStage.InvalidQr -> {
               Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = LowStockCoralSoft,
+                color = colors.lowStockSoft,
                 modifier = Modifier.fillMaxWidth(),
               ) {
                 Column(
@@ -358,14 +355,14 @@ fun CameraReturnSheet(
                   Icon(
                     imageVector = Icons.Filled.ErrorOutline,
                     contentDescription = null,
-                    tint = LowStockCoral,
+                    tint = colors.lowStock,
                     modifier = Modifier.size(40.dp),
                   )
                   Text(
                     text = strings.invalidQrTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = LowStockCoral,
+                    color = colors.lowStock,
                     textAlign = TextAlign.Center,
                   )
                   Text(
@@ -374,13 +371,13 @@ fun CameraReturnSheet(
                         "${strings.alreadyReturnedMessage}\n(${current.alreadyReturned.componentName} — ${current.alreadyReturned.studentName})"
                       else strings.invalidQrMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                     textAlign = TextAlign.Center,
                   )
                   Text(
-                    text = "Code: ${current.scannedCode}",
+                    text = "Code: ${QrCodeUtils.sanitizeForDisplay(current.scannedCode)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted,
+                    color = colors.inkMuted,
                   )
                 }
               }
@@ -412,7 +409,7 @@ fun CameraReturnSheet(
               val previewBmp = remember(current.photoPath) { decodeThumbnail(current.photoPath) }
               Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
+                color = colors.subCardFill,
                 modifier = Modifier.fillMaxWidth(),
               ) {
                 Row(
@@ -433,12 +430,12 @@ fun CameraReturnSheet(
                       text = strings.capturedPhotoLabel,
                       style = MaterialTheme.typography.titleSmall,
                       fontWeight = FontWeight.Bold,
-                      color = InkPrimary,
+                      color = colors.inkPrimary,
                     )
                     Text(
                       text = strings.cameraChooseHoldingPrompt,
                       style = MaterialTheme.typography.bodySmall,
-                      color = InkSecondary,
+                      color = colors.inkSecondary,
                     )
                   }
                 }
@@ -454,13 +451,13 @@ fun CameraReturnSheet(
               if (allActiveHoldings.isEmpty()) {
                 Surface(
                   shape = RoundedCornerShape(18.dp),
-                  color = IssuedOrangeSoft,
+                  color = colors.issuedSoft,
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Text(
                     text = strings.cameraPhotoNoMatch,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                     modifier = Modifier.padding(16.dp),
                   )
                 }
@@ -472,7 +469,7 @@ fun CameraReturnSheet(
                   items(allActiveHoldings, key = { it.second.issueLogId }) { (score, holding) ->
                     Surface(
                       shape = RoundedCornerShape(18.dp),
-                      color = Color.White,
+                      color = colors.subCardFill,
                       modifier =
                         Modifier.fillMaxWidth()
                           .minimumInteractiveComponentSize()
@@ -489,28 +486,28 @@ fun CameraReturnSheet(
                           Text(
                             text = holding.componentName,
                             style = MaterialTheme.typography.titleMedium,
-                            color = InkPrimary,
+                            color = colors.inkPrimary,
                           )
                           Text(
                             text = "${holding.studentName} (Roll ${holding.rollNumber})",
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
+                            color = colors.inkSecondary,
                           )
                           if (score > 0.55f) {
                             Text(
                               text =
                                 "Match ${(score * 100).toInt()}% • ${DateTimeUtils.formatDate(holding.issuedAt, holding.zoneId, holding.offsetSeconds)}",
                               style = MaterialTheme.typography.labelSmall,
-                              color = MintSuccess,
+                              color = colors.mint,
                             )
                           }
                         }
-                        Surface(shape = RoundedCornerShape(12.dp), color = IssuedOrangeSoft) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = colors.issuedSoft) {
                           Text(
                             text = "${holding.outstandingQuantity} ${holding.unit}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = IssuedOrange,
+                            color = colors.issued,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                           )
                         }
@@ -560,7 +557,7 @@ fun CameraReturnSheet(
 
               Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MintSuccessSoft.copy(alpha = 0.72f),
+                color = colors.mintSoft.copy(alpha = if (colors.isDark) 0.90f else 0.72f),
                 modifier = Modifier.fillMaxWidth(),
               ) {
                 Column(
@@ -571,32 +568,32 @@ fun CameraReturnSheet(
                     Icon(
                       imageVector = Icons.Filled.CheckCircle,
                       contentDescription = null,
-                      tint = MintSuccess,
+                      tint = colors.mint,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                       text = strings.componentFoundTitle,
                       style = MaterialTheme.typography.titleMedium,
                       fontWeight = FontWeight.Bold,
-                      color = MintSuccess,
+                      color = colors.mint,
                     )
                   }
                   Text(
                     text = "${strings.studentLabel}: ${holding.studentName} (Roll ${holding.rollNumber})",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text = "${strings.componentLabel}: ${holding.componentName}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text =
                       "${strings.issuedQtyLabel}: ${holding.issuedQuantity} • ${strings.alreadyReturnedLabel}: ${holding.returnedQuantity} • ${strings.pendingReturnLabel}: $maxReturn ${holding.unit}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = IssuedOrange,
+                    color = colors.issued,
                   )
                 }
               }
@@ -604,7 +601,7 @@ fun CameraReturnSheet(
               if (previewBmp != null) {
                 Surface(
                   shape = RoundedCornerShape(18.dp),
-                  color = Color.White,
+                  color = colors.subCardFill,
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Row(
@@ -621,7 +618,7 @@ fun CameraReturnSheet(
                     Text(
                       text = strings.attachPhotoLabel,
                       style = MaterialTheme.typography.bodySmall,
-                      color = InkPrimary,
+                      color = colors.inkPrimary,
                       modifier = Modifier.weight(1f),
                     )
                     Switch(checked = attachPhoto, onCheckedChange = { attachPhoto = it })
@@ -662,9 +659,9 @@ fun CameraReturnSheet(
                   },
                   enabled = parsedQty > 1,
                   modifier =
-                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MintSuccessSoft),
+                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(colors.mintSoft),
                 ) {
-                  Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = MintSuccess)
+                  Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = colors.mint)
                 }
 
                 OutlinedTextField(
@@ -678,6 +675,7 @@ fun CameraReturnSheet(
                   textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
                   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                   shape = RoundedCornerShape(16.dp),
+                  colors = neumorphicTextFieldColors(),
                   modifier = Modifier.weight(1f).testTag("camera_return_qty_input"),
                 )
 
@@ -688,9 +686,9 @@ fun CameraReturnSheet(
                   },
                   enabled = parsedQty < maxReturn,
                   modifier =
-                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MintSuccessSoft),
+                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(colors.mintSoft),
                 ) {
-                  Icon(Icons.Filled.Add, contentDescription = "Increase", tint = MintSuccess)
+                  Icon(Icons.Filled.Add, contentDescription = "Increase", tint = colors.mint)
                 }
               }
 
@@ -700,6 +698,7 @@ fun CameraReturnSheet(
                 label = { Text(strings.returnConditionNotesLabel) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = neumorphicTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
               )
 
@@ -707,7 +706,7 @@ fun CameraReturnSheet(
                 Text(
                   text = errorMsg!!,
                   style = MaterialTheme.typography.bodySmall,
-                  color = LowStockCoral,
+                  color = colors.lowStock,
                 )
               }
 
@@ -726,7 +725,7 @@ fun CameraReturnSheet(
                 )
                 GlassPrimaryButton(
                   text = strings.confirmReturn,
-                  containerColor = MintSuccess,
+                  containerColor = colors.mint,
                   enabled = !isSubmitting && parsedQty in 1..maxReturn,
                   onClick = {
                     if (parsedQty !in 1..maxReturn) {

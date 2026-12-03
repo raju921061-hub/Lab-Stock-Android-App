@@ -11,6 +11,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,33 +31,34 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.GlassDesignTokens
 import com.example.ui.theme.LocalGlassDesignConfig
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.LocalLabStockColors
+import com.example.ui.theme.NeumorphicDarkPalette
+import com.example.ui.theme.NeumorphicLightPalette
+import com.example.ui.theme.neumorphicExtruded
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -65,40 +68,83 @@ fun GlassPrimaryButton(
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
   icon: ImageVector? = null,
-  containerColor: Color = CeruleanDeep,
+  containerColor: Color? = null,
 ) {
   val config = LocalGlassDesignConfig.current
+  val colors = LocalLabStockColors.current
+  val resolvedContainer =
+    when {
+      !enabled -> colors.neutralPillBg
+      containerColor != null -> containerColor
+      else -> colors.cerulean
+    }
+  val resolvedContent = if (enabled) Color.White else colors.inkMuted
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
+
+  val pressedProgress by
+    animateFloatAsState(
+      targetValue = if (enabled && isPressed) 1f else 0f,
+      animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+      label = "primary_btn_press",
+    )
   val scale by
     animateFloatAsState(
-      targetValue = if (isPressed && enabled && !config.reduceMotion) 0.97f else 1f,
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "btn_scale",
+      targetValue = if (enabled && isPressed && !config.reduceMotion) 0.975f else 1f,
+      animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+      label = "primary_btn_scale",
     )
 
-  Button(
-    onClick = onClick,
-    enabled = enabled,
-    interactionSource = interactionSource,
-    shape = RoundedCornerShape(com.example.ui.theme.GlassDesignTokens.RadiusButton),
-    colors =
-      ButtonDefaults.buttonColors(
-        containerColor = containerColor,
-        contentColor = Color.White,
-      ),
-    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+  val shape = RoundedCornerShape(GlassDesignTokens.RadiusButton)
+
+  Box(
     modifier =
-      modifier.heightIn(min = 50.dp).graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-      },
+      modifier
+        .heightIn(min = 50.dp)
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }
+        .neumorphicExtruded(
+          cornerRadius = GlassDesignTokens.RadiusButton,
+          surfaceColor = resolvedContainer,
+          pressedProgress = pressedProgress,
+          shadowScale = if (enabled) 0.95f else 0.4f,
+          accentBorderColor = if (enabled) resolvedContainer else null,
+        )
+        .clip(shape)
+        .clickable(
+          enabled = enabled,
+          interactionSource = interactionSource,
+          indication = ripple(bounded = true, color = Color.White),
+          role = Role.Button,
+          onClick = onClick,
+        )
+        .padding(horizontal = 18.dp, vertical = 14.dp),
+    contentAlignment = Alignment.Center,
   ) {
-    if (icon != null) {
-      Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(modifier = Modifier.width(8.dp))
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+    ) {
+      if (icon != null) {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = resolvedContent,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+      }
+      Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = resolvedContent,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
-    Text(text = text, style = MaterialTheme.typography.labelLarge)
   }
 }
 
@@ -108,39 +154,76 @@ fun GlassSecondaryButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   icon: ImageVector? = null,
-  contentColor: Color = CeruleanDeep,
+  contentColor: Color? = null,
 ) {
   val config = LocalGlassDesignConfig.current
-  OutlinedButton(
-    onClick = onClick,
-    shape = RoundedCornerShape(com.example.ui.theme.GlassDesignTokens.RadiusButton),
-    colors =
-      ButtonDefaults.outlinedButtonColors(
-        containerColor =
-          if (config.highContrast) com.example.ui.theme.LightAuroraPalette.HighContrastSurface
-          else Color.White.copy(alpha = 0.56f),
-        contentColor = contentColor,
-      ),
-    border =
-      androidx.compose.foundation.BorderStroke(
-        width = 1.dp,
-        color =
-          if (config.highContrast) contentColor
-          else Color.White.copy(alpha = 0.90f),
-      ),
-    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-    modifier = modifier.heightIn(min = 48.dp),
+  val colors = LocalLabStockColors.current
+  val resolvedContent =
+    contentColor ?: if (colors.isDark) colors.inkPrimary else NeumorphicLightPalette.IconSlate
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+
+  val pressedProgress by
+    animateFloatAsState(
+      targetValue = if (isPressed) 1f else 0f,
+      animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+      label = "secondary_btn_press",
+    )
+  val scale by
+    animateFloatAsState(
+      targetValue = if (isPressed && !config.reduceMotion) 0.975f else 1f,
+      animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+      label = "secondary_btn_scale",
+    )
+
+  val shape = RoundedCornerShape(GlassDesignTokens.RadiusButton)
+
+  Box(
+    modifier =
+      modifier
+        .heightIn(min = 48.dp)
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }
+        .neumorphicExtruded(
+          cornerRadius = GlassDesignTokens.RadiusButton,
+          surfaceColor = colors.glassFill,
+          pressedProgress = pressedProgress,
+          shadowScale = 0.85f,
+        )
+        .clip(shape)
+        .clickable(
+          interactionSource = interactionSource,
+          indication = ripple(bounded = true),
+          role = Role.Button,
+          onClick = onClick,
+        )
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+    contentAlignment = Alignment.Center,
   ) {
-    if (icon != null) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = contentColor,
-        modifier = Modifier.size(18.dp),
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+    ) {
+      if (icon != null) {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = resolvedContent,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+      }
+      Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = resolvedContent,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
-      Spacer(modifier = Modifier.width(8.dp))
     }
-    Text(text = text, style = MaterialTheme.typography.labelLarge, color = contentColor)
   }
 }
 
@@ -151,6 +234,7 @@ fun SectionHeaderRow(
   actionLabel: String? = null,
   onActionClick: (() -> Unit)? = null,
 ) {
+  val colors = LocalLabStockColors.current
   Row(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -159,14 +243,14 @@ fun SectionHeaderRow(
     Text(
       text = title,
       style = MaterialTheme.typography.titleLarge,
-      color = InkPrimary,
+      color = colors.inkPrimary,
     )
     if (actionLabel != null && onActionClick != null) {
       TextButton(onClick = onActionClick) {
         Text(
           text = actionLabel,
           style = MaterialTheme.typography.labelLarge,
-          color = CeruleanDeep,
+          color = colors.cerulean,
         )
       }
     }
@@ -185,37 +269,74 @@ fun EmptyStateGlassCard(
   secondaryActionLabel: String? = null,
   onSecondaryAction: (() -> Unit)? = null,
 ) {
+  val colors = LocalLabStockColors.current
   LiquidGlassSurface(
     hazeState = hazeState,
-    cornerRadius = 26.dp,
-    surfaceAlpha = 0.80f,
+    cornerRadius = 24.dp,
     modifier = modifier.fillMaxWidth(),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(22.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Image(
-        painter = painterResource(id = imageRes),
-        contentDescription = title,
-        contentScale = ContentScale.Crop,
+      Box(
         modifier =
           Modifier.fillMaxWidth()
-            .height(160.dp)
-            .clip(RoundedCornerShape(20.dp)),
-      )
+            .height(166.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .border(
+              width = 1.dp,
+              brush =
+                Brush.linearGradient(
+                  colors =
+                    if (colors.isDark) {
+                      listOf(
+                        NeumorphicDarkPalette.BevelTopLeft,
+                        NeumorphicDarkPalette.BevelBottomRight,
+                      )
+                    } else {
+                      listOf(
+                        NeumorphicLightPalette.BevelTopLeft,
+                        NeumorphicLightPalette.BevelBottomRight,
+                      )
+                    }
+                ),
+              shape = RoundedCornerShape(18.dp),
+            )
+      ) {
+        Image(
+          painter = painterResource(id = imageRes),
+          contentDescription = title,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxWidth().height(166.dp),
+        )
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .height(166.dp)
+              .background(
+                Brush.verticalGradient(
+                  colors =
+                    listOf(
+                      Color.Transparent,
+                      if (colors.isDark) Color(0x441C1E22) else Color(0x18EAE9E5),
+                    )
+                )
+              )
+        )
+      }
       Spacer(modifier = Modifier.height(16.dp))
       Text(
         text = title,
         style = MaterialTheme.typography.titleLarge,
-        color = InkPrimary,
+        color = colors.inkPrimary,
         textAlign = TextAlign.Center,
       )
       Spacer(modifier = Modifier.height(6.dp))
       Text(
         text = subtitle,
         style = MaterialTheme.typography.bodyMedium,
-        color = InkSecondary,
+        color = colors.inkSecondary,
         textAlign = TextAlign.Center,
       )
       if (primaryActionLabel != null && onPrimaryAction != null) {
@@ -244,6 +365,7 @@ fun SuccessFeedbackBanner(
   message: String,
   modifier: Modifier = Modifier,
 ) {
+  val colors = LocalLabStockColors.current
   AnimatedVisibility(
     visible = visible,
     enter = fadeIn() + scaleIn(initialScale = 0.92f),
@@ -254,12 +376,12 @@ fun SuccessFeedbackBanner(
       modifier =
         Modifier.fillMaxWidth()
           .clip(RoundedCornerShape(20.dp))
-          .background(MintSuccessSoft)
+          .background(colors.mintSoft)
           .padding(horizontal = 16.dp, vertical = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
-        modifier = Modifier.size(34.dp).clip(CircleShape).background(MintSuccess),
+        modifier = Modifier.size(34.dp).clip(CircleShape).background(colors.mint),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
@@ -274,7 +396,7 @@ fun SuccessFeedbackBanner(
         text = message,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = InkPrimary,
+        color = colors.inkPrimary,
       )
     }
   }

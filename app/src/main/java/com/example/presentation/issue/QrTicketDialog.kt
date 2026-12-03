@@ -44,11 +44,8 @@ import androidx.core.content.FileProvider
 import com.example.domain.models.IssueReceipt
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.LightAuroraPalette
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
 import com.example.utils.DateTimeUtils
 import com.example.utils.QrCodeUtils
@@ -63,6 +60,7 @@ fun QrTicketCard(
 ) {
   val context = LocalContext.current
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val scope = rememberCoroutineScope()
   val qrBitmap = remember(receipt.issueCode) { QrCodeUtils.generateQrBitmap(receipt.issueCode, 560) }
 
@@ -91,7 +89,7 @@ fun QrTicketCard(
 
   Surface(
     shape = RoundedCornerShape(22.dp),
-    color = Color.White,
+    color = colors.subCardFill,
     shadowElevation = 4.dp,
     modifier = modifier.fillMaxWidth(),
   ) {
@@ -107,50 +105,55 @@ fun QrTicketCard(
         Icon(
           imageVector = Icons.Filled.QrCode2,
           contentDescription = null,
-          tint = CeruleanDeep,
+          tint = colors.cerulean,
           modifier = Modifier.size(20.dp),
         )
         Text(
           text = strings.qrStickerTitle,
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
-          color = CeruleanDeep,
+          color = colors.cerulean,
         )
       }
 
-      Box(
-        modifier =
-          Modifier.size(188.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(CeruleanSoft.copy(alpha = 0.4f))
-            .padding(10.dp),
-        contentAlignment = Alignment.Center,
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
       ) {
-        Image(
-          bitmap = qrBitmap.asImageBitmap(),
-          contentDescription = receipt.issueCode,
-          modifier = Modifier.size(168.dp).clip(RoundedCornerShape(10.dp)),
-        )
+        Box(
+          modifier =
+            Modifier.size(188.dp)
+              .clip(RoundedCornerShape(16.dp))
+              .background(LightAuroraPalette.CeruleanSoft.copy(alpha = 0.28f))
+              .padding(10.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            bitmap = qrBitmap.asImageBitmap(),
+            contentDescription = receipt.issueCode,
+            modifier = Modifier.size(168.dp).clip(RoundedCornerShape(10.dp)),
+          )
+        }
       }
 
       Text(
         text = receipt.issueCode,
         style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
         fontWeight = FontWeight.Bold,
-        color = InkPrimary,
+        color = colors.inkPrimary,
         textAlign = TextAlign.Center,
       )
       Text(
         text = "${receipt.componentName} • ${receipt.quantity} ${receipt.unit}",
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.SemiBold,
-        color = InkPrimary,
+        color = colors.inkPrimary,
         textAlign = TextAlign.Center,
       )
       Text(
         text = "${receipt.studentName} (Roll ${receipt.rollNumber})",
         style = MaterialTheme.typography.bodySmall,
-        color = InkSecondary,
+        color = colors.inkSecondary,
         textAlign = TextAlign.Center,
       )
       Text(
@@ -161,7 +164,7 @@ fun QrTicketCard(
             receipt.offsetSeconds,
           ),
         style = MaterialTheme.typography.labelSmall,
-        color = InkMuted,
+        color = colors.inkMuted,
       )
 
       Spacer(modifier = Modifier.height(2.dp))
@@ -212,8 +215,10 @@ fun QrTicketDialog(
   onDismiss: () -> Unit,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   AlertDialog(
     onDismissRequest = onDismiss,
+    containerColor = colors.dialogContainer,
     title = null,
     text = { QrTicketCard(receipt = receipt) },
     confirmButton = {

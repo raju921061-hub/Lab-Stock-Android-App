@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,15 +47,10 @@ import com.example.domain.models.IssuedHolding
 import com.example.ui.components.EmptyStateGlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.LiquidGlassSurface
-import com.example.ui.theme.IndigoAccent
-import com.example.ui.theme.IndigoSoft
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.theme.LightAuroraPalette
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.neumorphicDebossed
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -66,6 +63,7 @@ fun StudentsScreen(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   var searchQuery by remember { mutableStateOf("") }
   val holdingsByStudent = remember(activeHoldings) { activeHoldings.groupBy { it.studentId } }
 
@@ -97,18 +95,18 @@ fun StudentsScreen(
             Text(
               text = strings.navStudents,
               style = MaterialTheme.typography.headlineMedium,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
             Text(
               text = "${students.size} ${strings.navStudents} • ${holdingsByStudent.size} ${strings.currentlyIssued}",
               style = MaterialTheme.typography.bodySmall,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
           GlassPrimaryButton(
             text = strings.addStudent,
             icon = Icons.Filled.PersonAdd,
-            containerColor = IndigoAccent,
+            containerColor = LightAuroraPalette.IndigoAccent,
             onClick = onAddStudent,
             modifier = Modifier.testTag("students_add_button"),
           )
@@ -116,11 +114,10 @@ fun StudentsScreen(
       }
 
       item {
-        LiquidGlassSurface(
-          hazeState = hazeState,
-          cornerRadius = 22.dp,
-          surfaceAlpha = 0.56f,
-          modifier = Modifier.fillMaxWidth(),
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .neumorphicDebossed(cornerRadius = 22.dp, depth = 3.dp, blurRadius = 6.dp)
         ) {
           OutlinedTextField(
             value = searchQuery,
@@ -136,6 +133,17 @@ fun StudentsScreen(
             placeholder = { Text(strings.searchStudents) },
             singleLine = true,
             shape = RoundedCornerShape(22.dp),
+            colors =
+              OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = colors.inkPrimary,
+                unfocusedTextColor = colors.inkPrimary,
+                focusedPlaceholderColor = colors.inkSecondary,
+                unfocusedPlaceholderColor = colors.inkSecondary,
+              ),
             modifier = Modifier.fillMaxWidth().testTag("students_search_input"),
           )
         }
@@ -169,8 +177,8 @@ fun StudentsScreen(
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 22.dp,
-            surfaceAlpha = 0.58f,
-            accentBorderColor = if (heldUnits > 0) IssuedOrange else null,
+            surfaceAlpha = if (colors.isDark) 0.58f else 0.54f,
+            accentBorderColor = if (heldUnits > 0) colors.issued else null,
             onClick = { onStudentClick(student.id) },
             modifier = Modifier.fillMaxWidth().testTag("student_card_${student.id}"),
           ) {
@@ -179,14 +187,14 @@ fun StudentsScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Box(
-                modifier = Modifier.size(46.dp).clip(CircleShape).background(IndigoSoft),
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(colors.indigoSoft),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
                   text = initials,
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
-                  color = IndigoAccent,
+                  color = colors.indigo,
                 )
               }
               Spacer(modifier = Modifier.width(12.dp))
@@ -194,30 +202,30 @@ fun StudentsScreen(
                 Text(
                   text = student.studentName,
                   style = MaterialTheme.typography.titleMedium,
-                  color = InkPrimary,
+                  color = colors.inkPrimary,
                 )
                 Text(
                   text = "Roll No. ${student.rollNumber} • ${student.trade}",
                   style = MaterialTheme.typography.bodySmall,
-                  color = InkSecondary,
+                  color = colors.inkSecondary,
                 )
                 if (student.batch.isNotBlank()) {
                   Text(
                     text = student.batch,
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkSecondary,
+                    color = colors.inkSecondary,
                   )
                 }
               }
               Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (heldUnits > 0) IssuedOrangeSoft else MintSuccessSoft,
+                color = if (heldUnits > 0) colors.issuedSoft else colors.mintSoft,
               ) {
                 Text(
                   text = if (heldUnits > 0) "$heldUnits ${strings.currentlyIssued}" else strings.returned,
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.SemiBold,
-                  color = if (heldUnits > 0) IssuedOrange else MintSuccess,
+                  color = if (heldUnits > 0) colors.issued else colors.mint,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
               }

@@ -56,16 +56,9 @@ import com.example.domain.models.IssuedHolding
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
 import com.example.ui.components.LiquidGlassSurface
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.theme.LightAuroraPalette
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
 import com.example.utils.DateTimeUtils
 import com.example.utils.QrCodeUtils
 import dev.chrisbanes.haze.HazeState
@@ -85,6 +78,7 @@ fun IssueQrScreen(
 ) {
   val context = LocalContext.current
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val scope = rememberCoroutineScope()
 
   LaunchedEffect(issueLogId, holding?.issueCode) {
@@ -134,18 +128,22 @@ fun IssueQrScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           IconButton(onClick = onBack, modifier = Modifier.testTag("back_button")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backLabel)
+            Icon(
+              Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = strings.backLabel,
+              tint = colors.inkPrimary,
+            )
           }
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = strings.qrStickerTitle,
               style = MaterialTheme.typography.headlineSmall,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
             Text(
               text = strings.qrScreenSubtitle,
               style = MaterialTheme.typography.bodySmall,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
         }
@@ -156,13 +154,13 @@ fun IssueQrScreen(
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 24.dp,
-            surfaceAlpha = 0.62f,
+            surfaceAlpha = if (colors.isDark) 0.62f else 0.56f,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
               text = strings.qrRecordNotFound,
               style = MaterialTheme.typography.bodyLarge,
-              color = InkSecondary,
+              color = colors.inkSecondary,
               modifier = Modifier.padding(20.dp),
             )
           }
@@ -171,19 +169,20 @@ fun IssueQrScreen(
         val (statusBg, statusFg, statusLabel) =
           when (holding.status) {
             IssueStatus.ISSUED ->
-              Triple(IssuedOrangeSoft, IssuedOrange, strings.currentlyIssued)
+              Triple(colors.issuedSoft, colors.issued, strings.currentlyIssued)
             IssueStatus.PARTIALLY_RETURNED ->
-              Triple(IssuedOrangeSoft, IssuedOrange, strings.partiallyReturned)
+              Triple(colors.issuedSoft, colors.issued, strings.partiallyReturned)
             IssueStatus.RETURNED ->
-              Triple(MintSuccessSoft, MintSuccess, strings.returned)
+              Triple(colors.mintSoft, colors.mint, strings.returned)
           }
 
         item {
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 28.dp,
-            surfaceAlpha = 0.68f,
-            accentBorderColor = CeruleanDeep,
+            surfaceAlpha = if (colors.isDark) 0.66f else 0.60f,
+            accentBorderColor = colors.cerulean,
+            rainbowEdge = colors.isDark,
             modifier = Modifier.fillMaxWidth().testTag("qr_screen_card"),
           ) {
             Column(
@@ -203,13 +202,13 @@ fun IssueQrScreen(
                   Icon(
                     imageVector = Icons.Filled.QrCode2,
                     contentDescription = null,
-                    tint = CeruleanDeep,
+                    tint = colors.cerulean,
                   )
                   Text(
                     text = "#${holding.issueLogId}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = CeruleanDeep,
+                    color = colors.cerulean,
                   )
                 }
                 Surface(shape = RoundedCornerShape(12.dp), color = statusBg) {
@@ -223,7 +222,7 @@ fun IssueQrScreen(
                 }
               }
 
-              // High-contrast crisp QR frame for reliable camera & ML Kit scanning
+              // High-contrast crisp white QR quiet zone for reliable camera & ML Kit scanning in all themes
               Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = Color.White,
@@ -234,7 +233,7 @@ fun IssueQrScreen(
                   modifier =
                     Modifier.padding(16.dp)
                       .clip(RoundedCornerShape(14.dp))
-                      .background(CeruleanSoft.copy(alpha = 0.25f))
+                      .background(LightAuroraPalette.CeruleanSoft.copy(alpha = 0.25f))
                       .padding(12.dp),
                   contentAlignment = Alignment.Center,
                 ) {
@@ -253,12 +252,12 @@ fun IssueQrScreen(
                 text = issueCode,
                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = FontWeight.Bold,
-                color = InkPrimary,
+                color = colors.inkPrimary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("qr_screen_code"),
               )
 
-              HorizontalDivider()
+              HorizontalDivider(color = colors.dividerColor)
 
               Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -268,19 +267,19 @@ fun IssueQrScreen(
                   text = "${strings.componentLabel}: ${holding.componentName}",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
-                  color = InkPrimary,
+                  color = colors.inkPrimary,
                 )
                 Text(
                   text =
                     "${strings.studentLabel}: ${holding.studentName} (Roll ${holding.rollNumber})",
                   style = MaterialTheme.typography.bodyMedium,
-                  color = InkSecondary,
+                  color = colors.inkSecondary,
                 )
                 Text(
                   text =
                     "${strings.issuedQtyLabel}: ${holding.issuedQuantity} ${holding.unit} • ${strings.alreadyReturnedLabel}: ${holding.returnedQuantity} • ${strings.pendingReturnLabel}: ${holding.outstandingQuantity}",
                   style = MaterialTheme.typography.labelLarge,
-                  color = if (holding.outstandingQuantity > 0) IssuedOrange else MintSuccess,
+                  color = if (holding.outstandingQuantity > 0) colors.issued else colors.mint,
                 )
                 Text(
                   text =
@@ -290,13 +289,13 @@ fun IssueQrScreen(
                       holding.offsetSeconds,
                     ),
                   style = MaterialTheme.typography.labelSmall,
-                  color = InkMuted,
+                  color = colors.inkMuted,
                 )
                 if (holding.notes.isNotBlank()) {
                   Text(
                     text = holding.notes,
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
+                    color = colors.inkSecondary,
                   )
                 }
               }
@@ -352,7 +351,7 @@ fun IssueQrScreen(
                 GlassSecondaryButton(
                   text = strings.qrScanReturnAction,
                   icon = Icons.Filled.QrCodeScanner,
-                  contentColor = MintSuccess,
+                  contentColor = colors.mint,
                   onClick = onOpenCameraReturn,
                   modifier = Modifier.fillMaxWidth().testTag("qr_screen_scan_return_button"),
                 )

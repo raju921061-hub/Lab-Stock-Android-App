@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -32,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,18 +54,11 @@ import com.example.data.entities.InventoryEntity
 import com.example.ui.components.EmptyStateGlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.LiquidGlassSurface
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.glass.LiquidGlassOrb
+import com.example.ui.glass.OrbJewelPalette
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.LowStockCoralSoft
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.neumorphicDebossed
 import dev.chrisbanes.haze.HazeState
 
 enum class InventorySort {
@@ -81,6 +77,7 @@ fun InventoryScreen(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   var searchQuery by remember { mutableStateOf("") }
   var selectedCategory by remember { mutableStateOf("All") }
   var onlyLowStock by remember { mutableStateOf(false) }
@@ -130,13 +127,13 @@ fun InventoryScreen(
             Text(
               text = strings.navInventory,
               style = MaterialTheme.typography.headlineMedium,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
             Text(
               text =
                 "${components.size} ${strings.typesLabel} • ${components.sumOf { it.totalQuantity }} ${strings.unitsLabel}",
               style = MaterialTheme.typography.bodySmall,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
           GlassPrimaryButton(
@@ -149,11 +146,10 @@ fun InventoryScreen(
       }
 
       item {
-        LiquidGlassSurface(
-          hazeState = hazeState,
-          cornerRadius = 22.dp,
-          surfaceAlpha = 0.56f,
-          modifier = Modifier.fillMaxWidth(),
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .neumorphicDebossed(cornerRadius = 22.dp, depth = 3.dp, blurRadius = 6.dp)
         ) {
           OutlinedTextField(
             value = searchQuery,
@@ -169,6 +165,17 @@ fun InventoryScreen(
             placeholder = { Text(strings.searchComponents) },
             singleLine = true,
             shape = RoundedCornerShape(22.dp),
+            colors =
+              OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = colors.inkPrimary,
+                unfocusedTextColor = colors.inkPrimary,
+                focusedPlaceholderColor = colors.inkSecondary,
+                unfocusedPlaceholderColor = colors.inkSecondary,
+              ),
             modifier = Modifier.fillMaxWidth().testTag("inventory_search_input"),
           )
         }
@@ -206,7 +213,7 @@ fun InventoryScreen(
               Icon(
                 Icons.Filled.WarningAmber,
                 contentDescription = null,
-                tint = if (onlyLowStock) LowStockCoral else InkSecondary,
+                tint = if (onlyLowStock) colors.lowStock else colors.inkSecondary,
                 modifier = Modifier.size(16.dp),
               )
             },
@@ -259,11 +266,24 @@ private fun InventoryGlassCard(
   onQuickAddStock: () -> Unit,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
+  val orbTone =
+    when {
+      component.isLowStock -> OrbJewelPalette.CoralRed
+      component.category.contains("Instrument", ignoreCase = true) -> OrbJewelPalette.VioletIris
+      component.category.contains("Sensor", ignoreCase = true) -> OrbJewelPalette.EmeraldMint
+      component.category.contains("Cable", ignoreCase = true) -> OrbJewelPalette.AmberGold
+      else -> OrbJewelPalette.RoyalBlue
+    }
+  val stockRatio =
+    if (component.totalQuantity <= 0) 0f
+    else (component.availableQuantity.toFloat() / component.totalQuantity.toFloat()).coerceIn(0f, 1f)
+
   LiquidGlassSurface(
     hazeState = hazeState,
-    cornerRadius = 22.dp,
-    surfaceAlpha = 0.58f,
-    accentBorderColor = if (component.isLowStock) LowStockCoral else null,
+    cornerRadius = 24.dp,
+    surfaceAlpha = if (colors.isDark) 0.58f else 0.54f,
+    accentBorderColor = if (component.isLowStock) colors.lowStock else null,
     onClick = onClick,
     modifier = Modifier.fillMaxWidth().testTag("component_card_${component.id}"),
   ) {
@@ -272,39 +292,34 @@ private fun InventoryGlassCard(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Box(
-          modifier =
-            Modifier.size(44.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(if (component.isLowStock) LowStockCoralSoft else CeruleanSoft),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = Icons.Filled.Memory,
-            contentDescription = null,
-            tint = if (component.isLowStock) LowStockCoral else CeruleanDeep,
-          )
-        }
+        LiquidGlassOrb(
+          icon = if (component.isLowStock) Icons.Filled.WarningAmber else Icons.Filled.Memory,
+          contentDescription = null,
+          tone = orbTone,
+          size = 44.dp,
+          iconSize = 21.dp,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = component.componentName,
             style = MaterialTheme.typography.titleMedium,
-            color = InkPrimary,
+            color = colors.inkPrimary,
           )
           Text(
             text = component.category,
             style = MaterialTheme.typography.bodySmall,
-            color = InkSecondary,
+            color = colors.inkSecondary,
           )
         }
-        IconButton(onClick = onQuickAddStock) {
-          Icon(
-            imageVector = Icons.Filled.Add,
-            contentDescription = "+1",
-            tint = CeruleanDeep,
-          )
-        }
+        LiquidGlassOrb(
+          icon = Icons.Filled.Add,
+          contentDescription = "+1",
+          tone = OrbJewelPalette.EmeraldMint,
+          size = 38.dp,
+          iconSize = 18.dp,
+          onClick = onQuickAddStock,
+        )
       }
       Spacer(modifier = Modifier.height(10.dp))
       Row(
@@ -313,33 +328,49 @@ private fun InventoryGlassCard(
       ) {
         InventoryStatBadge(
           label = "${strings.totalComponents}: ${component.totalQuantity}",
-          bg = Color.White.copy(alpha = 0.8f),
-          fg = InkPrimary,
+          bg = colors.subCardFill,
+          fg = colors.inkPrimary,
         )
         InventoryStatBadge(
           label = "${strings.available}: ${component.availableQuantity}",
-          bg = if (component.isLowStock) LowStockCoralSoft else MintSuccessSoft,
-          fg = if (component.isLowStock) LowStockCoral else MintSuccess,
+          bg = if (component.isLowStock) colors.lowStockSoft else colors.mintSoft,
+          fg = if (component.isLowStock) colors.lowStock else colors.mint,
         )
         InventoryStatBadge(
           label = "${strings.currentlyIssued}: ${component.issuedQuantity}",
-          bg = IssuedOrangeSoft,
-          fg = IssuedOrange,
+          bg = colors.issuedSoft,
+          fg = colors.issued,
         )
         if (component.isLowStock) {
           InventoryStatBadge(
             label = "LOW",
-            bg = LowStockCoral,
-            fg = Color.White,
+            bg = OrbJewelPalette.CoralRed.midColor,
+            fg = OrbJewelPalette.CoralRed.onOrbColor,
           )
         }
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(5.dp)
+            .clip(CircleShape)
+            .background(colors.neutralPillBg)
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxWidth(stockRatio)
+              .fillMaxHeight()
+              .clip(CircleShape)
+              .background(if (component.isLowStock) colors.lowStock else colors.mint)
+        )
       }
       if (component.description.isNotBlank()) {
         Spacer(modifier = Modifier.height(6.dp))
         Text(
           text = component.description,
           style = MaterialTheme.typography.bodySmall,
-          color = InkMuted,
+          color = colors.inkMuted,
           maxLines = 1,
         )
       }

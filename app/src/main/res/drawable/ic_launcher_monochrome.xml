@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Back plate -->
+    <path
+        android:fillAlpha="0.45"
+        android:fillColor="#FF000000"
+        android:pathData="M31,45 C31,42.2 33.2,40 36,40 H40 V68 H36 C33.2,68 31,65.8 31,63 Z" />
+    <!-- Middle plate -->
+    <path
+        android:fillAlpha="0.72"
+        android:fillColor="#FF000000"
+        android:pathData="M41,37 C41,33.7 43.7,31 47,31 H50 V77 H47 C43.7,77 41,74.3 41,71 Z" />
+    <!-- Front shield -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M51,29.5 C51,25.5 54.5,23.2 58.3,24.4 L73.2,29.1 C76.0,30.0 78.0,32.6 78.0,35.6 V72.4 C78.0,75.4 76.0,78.0 73.2,78.9 L58.3,83.6 C54.5,84.8 51,82.5 51,78.5 Z" />
+</vector>

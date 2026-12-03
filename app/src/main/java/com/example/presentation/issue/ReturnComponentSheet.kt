@@ -56,16 +56,9 @@ import com.example.domain.models.IssuedHolding
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
 import com.example.ui.components.SuccessFeedbackBanner
-import com.example.ui.theme.AuroraPearl
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.neumorphicTextFieldColors
 import com.example.utils.DateTimeUtils
 import kotlinx.coroutines.delay
 
@@ -80,6 +73,7 @@ fun ReturnComponentSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val haptics = LocalHapticFeedback.current
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
 
   var selectedHolding by remember(initialHolding) { mutableStateOf(initialHolding) }
   var searchText by remember { mutableStateOf("") }
@@ -101,7 +95,8 @@ fun ReturnComponentSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = AuroraPearl,
+    containerColor = colors.sheetContainer,
+    contentColor = colors.inkPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
@@ -116,6 +111,7 @@ fun ReturnComponentSheet(
             Icon(
               imageVector = Icons.AutoMirrored.Filled.ArrowBack,
               contentDescription = "Back",
+              tint = colors.inkPrimary,
             )
           }
         }
@@ -123,14 +119,14 @@ fun ReturnComponentSheet(
           Text(
             text = strings.returnComponent,
             style = MaterialTheme.typography.headlineSmall,
-            color = InkPrimary,
+            color = colors.inkPrimary,
           )
           Text(
             text =
               if (selectedHolding == null) strings.chooseManually
               else strings.confirmReturn,
             style = MaterialTheme.typography.bodySmall,
-            color = InkSecondary,
+            color = colors.inkSecondary,
           )
         }
       }
@@ -155,6 +151,7 @@ fun ReturnComponentSheet(
             placeholder = { Text(strings.searchPlaceholder) },
             singleLine = true,
             shape = RoundedCornerShape(18.dp),
+            colors = neumorphicTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
           )
           Spacer(modifier = Modifier.height(10.dp))
@@ -176,7 +173,7 @@ fun ReturnComponentSheet(
                 if (activeHoldings.isEmpty()) strings.noOutstandingItems
                 else strings.noMatchingReturnRecords,
               style = MaterialTheme.typography.bodyMedium,
-              color = InkMuted,
+              color = colors.inkMuted,
               modifier = Modifier.padding(vertical = 24.dp),
             )
           } else {
@@ -187,7 +184,7 @@ fun ReturnComponentSheet(
               items(filtered, key = { it.issueLogId }) { holding ->
                 Surface(
                   shape = RoundedCornerShape(18.dp),
-                  color = Color.White,
+                  color = colors.subCardFill,
                   modifier =
                     Modifier.fillMaxWidth()
                       .minimumInteractiveComponentSize()
@@ -205,33 +202,33 @@ fun ReturnComponentSheet(
                     Icon(
                       imageVector = Icons.Filled.AssignmentReturn,
                       contentDescription = null,
-                      tint = IssuedOrange,
+                      tint = colors.issued,
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                       Text(
                         text = holding.componentName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = InkPrimary,
+                        color = colors.inkPrimary,
                       )
                       Text(
                         text = "${holding.studentName} (Roll ${holding.rollNumber})",
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
+                        color = colors.inkSecondary,
                       )
                       Text(
                         text =
                           "${strings.currentlyIssued}: ${DateTimeUtils.formatTransactionDateTime(holding.issuedAt, holding.zoneId, holding.offsetSeconds)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = InkMuted,
+                        color = colors.inkMuted,
                       )
                     }
-                    Surface(shape = RoundedCornerShape(12.dp), color = IssuedOrangeSoft) {
+                    Surface(shape = RoundedCornerShape(12.dp), color = colors.issuedSoft) {
                       Text(
                         text = "${holding.outstandingQuantity} ${holding.unit}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = IssuedOrange,
+                        color = colors.issued,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                       )
                     }
@@ -247,7 +244,7 @@ fun ReturnComponentSheet(
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(
               shape = RoundedCornerShape(20.dp),
-              color = Color.White,
+              color = colors.subCardFill,
               modifier = Modifier.fillMaxWidth(),
             ) {
               Column(
@@ -257,18 +254,18 @@ fun ReturnComponentSheet(
                 Text(
                   text = current.componentName,
                   style = MaterialTheme.typography.titleLarge,
-                  color = InkPrimary,
+                  color = colors.inkPrimary,
                 )
                 Text(
                   text = "${strings.studentLabel}: ${current.studentName} (Roll ${current.rollNumber})",
                   style = MaterialTheme.typography.bodyMedium,
-                  color = InkSecondary,
+                  color = colors.inkSecondary,
                 )
                 Text(
                   text =
                     "${strings.issuedQtyLabel}: ${current.issuedQuantity} • ${strings.alreadyReturnedLabel}: ${current.returnedQuantity} • ${strings.pendingReturnLabel}: $maxReturn ${current.unit}",
                   style = MaterialTheme.typography.labelMedium,
-                  color = IssuedOrange,
+                  color = colors.issued,
                 )
               }
             }
@@ -308,10 +305,10 @@ fun ReturnComponentSheet(
                 modifier =
                   Modifier.size(52.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MintSuccessSoft)
+                    .background(colors.mintSoft)
                     .testTag("return_qty_minus"),
               ) {
-                Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = MintSuccess)
+                Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = colors.mint)
               }
 
               OutlinedTextField(
@@ -325,6 +322,7 @@ fun ReturnComponentSheet(
                 textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(16.dp),
+                colors = neumorphicTextFieldColors(),
                 modifier = Modifier.weight(1f).testTag("return_qty_input"),
               )
 
@@ -337,10 +335,10 @@ fun ReturnComponentSheet(
                 modifier =
                   Modifier.size(52.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MintSuccessSoft)
+                    .background(colors.mintSoft)
                     .testTag("return_qty_plus"),
               ) {
-                Icon(Icons.Filled.Add, contentDescription = "Increase", tint = MintSuccess)
+                Icon(Icons.Filled.Add, contentDescription = "Increase", tint = colors.mint)
               }
             }
 
@@ -350,6 +348,7 @@ fun ReturnComponentSheet(
               label = { Text(strings.returnConditionNotesLabel) },
               singleLine = true,
               shape = RoundedCornerShape(16.dp),
+              colors = neumorphicTextFieldColors(),
               modifier = Modifier.fillMaxWidth(),
             )
 
@@ -357,7 +356,7 @@ fun ReturnComponentSheet(
               Text(
                 text = errorMsg!!,
                 style = MaterialTheme.typography.bodySmall,
-                color = LowStockCoral,
+                color = colors.lowStock,
               )
             }
 
@@ -372,7 +371,7 @@ fun ReturnComponentSheet(
               )
               GlassPrimaryButton(
                 text = strings.confirmReturn,
-                containerColor = MintSuccess,
+                containerColor = colors.mint,
                 enabled = !isSubmitting && parsedQty in 1..maxReturn,
                 onClick = {
                   if (parsedQty !in 1..maxReturn) {

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,11 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -65,26 +62,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.models.UniversalSearchResults
-import com.example.ui.theme.AuroraIceBlue
-import com.example.ui.theme.AuroraLavender
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
 import com.example.ui.theme.GlassDesignTokens
 import com.example.ui.theme.GlassSectionDivider
-import com.example.ui.theme.IndigoAccent
-import com.example.ui.theme.IndigoSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
 import com.example.ui.theme.LocalGlassDesignConfig
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.NeumorphicLightPalette
+import com.example.ui.theme.neumorphicDebossed
+import com.example.ui.theme.neumorphicExtruded
 import dev.chrisbanes.haze.HazeState
 
+/**
+ * Tactile recessed/carved debossed universal search bar (#DFDDD8 in Light / #17191C in Dark)
+ * with extruded dropdown result sheet.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UniversalLiquidGlassSearchBar(
@@ -100,6 +91,7 @@ fun UniversalLiquidGlassSearchBar(
   modifier: Modifier = Modifier,
 ) {
   val config = LocalGlassDesignConfig.current
+  val colors = LocalLabStockColors.current
   val strings = LocalStrings.current
   val focusManager = LocalFocusManager.current
   val focusRequester = remember { FocusRequester() }
@@ -113,61 +105,43 @@ fun UniversalLiquidGlassSearchBar(
     )
 
   Column(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .padding(horizontal = horizontalInset)
-        .then(
-          if (!config.highContrast) {
-            Modifier.drawBehind {
-              // Soft ambient illumination halo beneath the glass search bar
-              drawCircle(
-                brush =
-                  Brush.radialGradient(
-                    colors =
-                      listOf(
-                        AuroraIceBlue.copy(alpha = 0.55f),
-                        AuroraLavender.copy(alpha = 0.30f),
-                        Color.Transparent,
-                      )
-                  ),
-                radius = size.width * 0.56f,
-              )
-            }
-          } else {
-            Modifier
-          }
-        )
+    modifier = modifier.fillMaxWidth().padding(horizontal = horizontalInset)
   ) {
-    LiquidGlassSurface(
-      hazeState = hazeState,
-      cornerRadius = GlassDesignTokens.RadiusSearch,
-      surfaceAlpha = if (isFocused) 0.56f else 0.42f,
-      blurRadius = GlassDesignTokens.BlurSearch,
-      elevation = if (isFocused) GlassDesignTokens.ElevationFocused else GlassDesignTokens.ElevationCard,
-      selected = isFocused,
-      accentBorderColor = if (isFocused) CeruleanDeep else Color.White,
-      modifier = Modifier.fillMaxWidth(),
+    // Carved / Debossed matte search channel
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .neumorphicDebossed(
+            cornerRadius = GlassDesignTokens.RadiusSearch,
+            depth = 3.dp,
+            blurRadius = 6.dp,
+            focused = isFocused,
+          )
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Box(
           modifier =
             Modifier.size(36.dp)
-              .clip(CircleShape)
-              .background(
-                if (isFocused) CeruleanSoft
-                else Color.White.copy(alpha = 0.72f)
+              .neumorphicExtruded(
+                cornerRadius = 18.dp,
+                surfaceColor =
+                  if (isFocused) colors.ceruleanSoft
+                  else colors.glassFill,
+                shadowScale = 0.65f,
               ),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = Icons.Filled.Search,
             contentDescription = strings.searchPlaceholder,
-            tint = if (isFocused) CeruleanDeep else InkSecondary,
-            modifier = Modifier.size(20.dp),
+            tint =
+              if (isFocused) colors.cerulean
+              else if (colors.isDark) colors.inkSecondary
+              else NeumorphicLightPalette.IconSlate,
+            modifier = Modifier.size(19.dp),
           )
         }
 
@@ -178,7 +152,7 @@ fun UniversalLiquidGlassSearchBar(
             Text(
               text = strings.searchPlaceholder,
               style = MaterialTheme.typography.bodyLarge,
-              color = InkSecondary,
+              color = colors.inkSecondary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -187,8 +161,8 @@ fun UniversalLiquidGlassSearchBar(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = InkPrimary),
-            cursorBrush = SolidColor(CeruleanDeep),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.inkPrimary),
+            cursorBrush = SolidColor(colors.cerulean),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions =
               KeyboardActions(
@@ -224,7 +198,7 @@ fun UniversalLiquidGlassSearchBar(
             Icon(
               imageVector = Icons.Filled.Close,
               contentDescription = if (query.isNotEmpty()) "Clear" else "Close",
-              tint = InkSecondary,
+              tint = colors.inkSecondary,
             )
           }
         }
@@ -241,8 +215,6 @@ fun UniversalLiquidGlassSearchBar(
       LiquidGlassSurface(
         hazeState = hazeState,
         cornerRadius = 24.dp,
-        surfaceAlpha = 0.84f,
-        blurRadius = 22.dp,
         elevation = 14.dp,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
       ) {
@@ -256,10 +228,10 @@ fun UniversalLiquidGlassSearchBar(
               Text(
                 text = strings.recentSearchesLabel,
                 style = MaterialTheme.typography.titleSmall,
-                color = InkSecondary,
+                color = colors.inkSecondary,
               )
               TextButton(onClick = onClearHistory) {
-                Text(strings.clearLabel, color = CeruleanDeep)
+                Text(strings.clearLabel, color = colors.cerulean)
               }
             }
             FlowRow(
@@ -269,7 +241,7 @@ fun UniversalLiquidGlassSearchBar(
               recentSearches.forEach { term ->
                 Surface(
                   shape = RoundedCornerShape(20.dp),
-                  color = Color.White.copy(alpha = 0.82f),
+                  color = colors.subCardFill,
                   modifier =
                     Modifier.clip(RoundedCornerShape(20.dp)).clickable { onQueryChange(term) },
                 ) {
@@ -281,13 +253,13 @@ fun UniversalLiquidGlassSearchBar(
                     Icon(
                       imageVector = Icons.Filled.History,
                       contentDescription = null,
-                      tint = CeruleanDeep,
+                      tint = colors.cerulean,
                       modifier = Modifier.size(14.dp),
                     )
                     Text(
                       text = term,
                       style = MaterialTheme.typography.labelMedium,
-                      color = InkPrimary,
+                      color = colors.inkPrimary,
                     )
                   }
                 }
@@ -302,7 +274,7 @@ fun UniversalLiquidGlassSearchBar(
             Text(
               text = String.format(strings.noSearchResultsFmt, query.trim()),
               style = MaterialTheme.typography.bodyMedium,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
         } else {
@@ -318,12 +290,12 @@ fun UniversalLiquidGlassSearchBar(
               Text(
                 text = "${strings.navStudents} (${searchResults.students.size})",
                 style = MaterialTheme.typography.labelMedium,
-                color = IndigoAccent,
+                color = colors.indigo,
               )
               searchResults.students.forEach { hit ->
                 Surface(
                   shape = RoundedCornerShape(18.dp),
-                  color = IndigoSoft.copy(alpha = 0.72f),
+                  color = colors.subCardFill,
                   modifier =
                     Modifier.fillMaxWidth()
                       .clip(RoundedCornerShape(18.dp))
@@ -339,13 +311,13 @@ fun UniversalLiquidGlassSearchBar(
                         modifier =
                           Modifier.size(34.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.88f)),
+                            .background(colors.glassFill),
                         contentAlignment = Alignment.Center,
                       ) {
                         Icon(
                           imageVector = Icons.Filled.Person,
                           contentDescription = null,
-                          tint = IndigoAccent,
+                          tint = colors.indigo,
                           modifier = Modifier.size(18.dp),
                         )
                       }
@@ -354,12 +326,12 @@ fun UniversalLiquidGlassSearchBar(
                         Text(
                           text = hit.studentName,
                           style = MaterialTheme.typography.titleMedium,
-                          color = InkPrimary,
+                          color = colors.inkPrimary,
                         )
                         Text(
                           text = "Roll No. ${hit.rollNumber} • ${hit.trade}",
                           style = MaterialTheme.typography.bodySmall,
-                          color = InkSecondary,
+                          color = colors.inkSecondary,
                         )
                       }
                     }
@@ -368,14 +340,14 @@ fun UniversalLiquidGlassSearchBar(
                       Text(
                         text = "${strings.currentlyIssued}:",
                         style = MaterialTheme.typography.labelMedium,
-                        color = IssuedOrange,
+                        color = colors.issued,
                       )
                       hit.activeHoldings.forEach { holding ->
                         Text(
                           text =
                             "• ${holding.componentName} (${holding.outstandingQuantity} ${holding.unit})",
                           style = MaterialTheme.typography.bodySmall,
-                          color = InkPrimary,
+                          color = colors.inkPrimary,
                         )
                       }
                     }
@@ -392,12 +364,12 @@ fun UniversalLiquidGlassSearchBar(
               Text(
                 text = "${strings.navInventory} (${searchResults.components.size})",
                 style = MaterialTheme.typography.labelMedium,
-                color = CeruleanDeep,
+                color = colors.cerulean,
               )
               searchResults.components.forEach { hit ->
                 Surface(
                   shape = RoundedCornerShape(18.dp),
-                  color = CeruleanSoft.copy(alpha = 0.72f),
+                  color = colors.subCardFill,
                   modifier =
                     Modifier.fillMaxWidth()
                       .clip(RoundedCornerShape(18.dp))
@@ -413,13 +385,13 @@ fun UniversalLiquidGlassSearchBar(
                         modifier =
                           Modifier.size(34.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.88f)),
+                            .background(colors.glassFill),
                         contentAlignment = Alignment.Center,
                       ) {
                         Icon(
                           imageVector = Icons.Filled.Memory,
                           contentDescription = null,
-                          tint = CeruleanDeep,
+                          tint = colors.cerulean,
                           modifier = Modifier.size(18.dp),
                         )
                       }
@@ -428,13 +400,13 @@ fun UniversalLiquidGlassSearchBar(
                         Text(
                           text = hit.componentName,
                           style = MaterialTheme.typography.titleMedium,
-                          color = InkPrimary,
+                          color = colors.inkPrimary,
                         )
                         if (hit.category.isNotBlank()) {
                           Text(
                             text = hit.category,
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
+                            color = colors.inkSecondary,
                           )
                         }
                       }
@@ -443,24 +415,24 @@ fun UniversalLiquidGlassSearchBar(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                       StockMetricPill(
                         label = "${strings.totalComponents}: ${hit.totalQuantity}",
-                        bg = Color.White.copy(alpha = 0.84f),
-                        fg = InkPrimary,
+                        bg = colors.glassFill,
+                        fg = colors.inkPrimary,
                       )
                       StockMetricPill(
                         label = "${strings.available}: ${hit.availableQuantity}",
                         bg =
                           if (hit.availableQuantity <= hit.lowStockThreshold)
-                            Color(0xFFFFE4E6)
-                          else MintSuccessSoft,
+                            colors.lowStockSoft
+                          else colors.mintSoft,
                         fg =
                           if (hit.availableQuantity <= hit.lowStockThreshold)
-                            LowStockCoral
-                          else MintSuccess,
+                            colors.lowStock
+                          else colors.mint,
                       )
                       StockMetricPill(
                         label = "${strings.currentlyIssued}: ${hit.issuedQuantity}",
-                        bg = IssuedOrangeSoft,
-                        fg = IssuedOrange,
+                        bg = colors.issuedSoft,
+                        fg = colors.issued,
                       )
                     }
                     if (hit.currentHolders.isNotEmpty()) {
@@ -470,7 +442,7 @@ fun UniversalLiquidGlassSearchBar(
                           text =
                             "• ${holder.studentName} (Roll ${holder.rollNumber}) — ${holder.outstandingQuantity} ${holder.unit}",
                           style = MaterialTheme.typography.bodySmall,
-                          color = InkPrimary,
+                          color = colors.inkPrimary,
                         )
                       }
                     }

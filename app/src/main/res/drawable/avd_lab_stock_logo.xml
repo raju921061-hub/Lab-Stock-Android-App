@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/vd_lab_stock_splash">
+    <target
+        android:name="plate_back"
+        android:animation="@animator/splash_plate_back" />
+    <target
+        android:name="plate_mid"
+        android:animation="@animator/splash_plate_mid" />
+    <target
+        android:name="plate_front"
+        android:animation="@animator/splash_plate_front" />
+</animated-vector>

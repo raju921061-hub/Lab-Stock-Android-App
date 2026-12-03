@@ -60,18 +60,9 @@ import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.SectionHeaderRow
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.LowStockCoralSoft
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.neumorphicTextFieldColors
 import com.example.utils.DateTimeUtils
 import dev.chrisbanes.haze.HazeState
 import java.io.File
@@ -93,6 +84,7 @@ fun ComponentDetailScreen(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   var showDeleteConfirm by remember { mutableStateOf(false) }
   var showAdjustDialog by remember { mutableStateOf(false) }
   var showThresholdDialog by remember { mutableStateOf(false) }
@@ -111,24 +103,28 @@ fun ComponentDetailScreen(
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("back_button")) {
-              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+              Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = colors.inkPrimary,
+              )
             }
             Text(
               text = strings.componentLabel,
               style = MaterialTheme.typography.headlineSmall,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
           }
           if (component != null) {
             Row {
               IconButton(onClick = { onEdit(component) }) {
-                Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = CeruleanDeep)
+                Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = colors.cerulean)
               }
               IconButton(onClick = { showDeleteConfirm = true }) {
                 Icon(
                   Icons.Filled.DeleteOutline,
                   contentDescription = "Delete",
-                  tint = LowStockCoral,
+                  tint = colors.lowStock,
                 )
               }
             }
@@ -142,6 +138,7 @@ fun ComponentDetailScreen(
             Text(
               text = strings.recordNotFoundComponent,
               style = MaterialTheme.typography.bodyLarge,
+              color = colors.inkPrimary,
               modifier = Modifier.padding(20.dp),
             )
           }
@@ -160,8 +157,9 @@ fun ComponentDetailScreen(
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 26.dp,
-            surfaceAlpha = 0.62f,
-            accentBorderColor = if (component.isLowStock) LowStockCoral else CeruleanDeep,
+            surfaceAlpha = if (colors.isDark) 0.62f else 0.54f,
+            accentBorderColor = if (component.isLowStock) colors.lowStock else colors.cerulean,
+            rainbowEdge = component.isLowStock && colors.isDark,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -171,11 +169,11 @@ fun ComponentDetailScreen(
                 verticalAlignment = Alignment.Top,
               ) {
                 Column(modifier = Modifier.weight(1f)) {
-                  Surface(shape = RoundedCornerShape(10.dp), color = CeruleanSoft) {
+                  Surface(shape = RoundedCornerShape(10.dp), color = colors.ceruleanSoft) {
                     Text(
                       text = component.category,
                       style = MaterialTheme.typography.labelMedium,
-                      color = CeruleanDeep,
+                      color = colors.cerulean,
                       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                   }
@@ -183,12 +181,12 @@ fun ComponentDetailScreen(
                   Text(
                     text = component.componentName,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text = DateTimeUtils.formatDate(component.createdAt),
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted,
+                    color = colors.inkMuted,
                   )
                 }
                 if (refBmp != null) {
@@ -207,7 +205,7 @@ fun ComponentDetailScreen(
                 Text(
                   text = component.description,
                   style = MaterialTheme.typography.bodyMedium,
-                  color = InkSecondary,
+                  color = colors.inkSecondary,
                 )
               }
 
@@ -219,22 +217,22 @@ fun ComponentDetailScreen(
                 DetailMetricTile(
                   label = strings.totalComponents,
                   count = component.totalQuantity,
-                  bg = CeruleanSoft,
-                  fg = CeruleanDeep,
+                  bg = colors.ceruleanSoft,
+                  fg = colors.cerulean,
                   modifier = Modifier.weight(1f),
                 )
                 DetailMetricTile(
                   label = strings.available,
                   count = component.availableQuantity,
-                  bg = if (component.isLowStock) LowStockCoralSoft else MintSuccessSoft,
-                  fg = if (component.isLowStock) LowStockCoral else MintSuccess,
+                  bg = if (component.isLowStock) colors.lowStockSoft else colors.mintSoft,
+                  fg = if (component.isLowStock) colors.lowStock else colors.mint,
                   modifier = Modifier.weight(1f),
                 )
                 DetailMetricTile(
                   label = strings.currentlyIssued,
                   count = component.issuedQuantity,
-                  bg = IssuedOrangeSoft,
-                  fg = IssuedOrange,
+                  bg = colors.issuedSoft,
+                  fg = colors.issued,
                   modifier = Modifier.weight(1f),
                 )
               }
@@ -278,7 +276,7 @@ fun ComponentDetailScreen(
               Text(
                 text = strings.noHoldersMessage,
                 style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
+                color = colors.inkSecondary,
                 modifier = Modifier.padding(16.dp),
               )
             }
@@ -288,7 +286,7 @@ fun ComponentDetailScreen(
             LiquidGlassSurface(
               hazeState = hazeState,
               cornerRadius = 20.dp,
-              surfaceAlpha = 0.58f,
+              surfaceAlpha = if (colors.isDark) 0.58f else 0.52f,
               onClick = { onStudentClick(holding.studentId) },
               modifier = Modifier.fillMaxWidth(),
             ) {
@@ -300,12 +298,12 @@ fun ComponentDetailScreen(
                   Text(
                     text = holding.studentName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Text(
                     text = "Roll No. ${holding.rollNumber} • ${holding.outstandingQuantity} ${holding.unit}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = IssuedOrange,
+                    color = colors.issued,
                   )
                   Text(
                     text =
@@ -315,12 +313,12 @@ fun ComponentDetailScreen(
                         holding.offsetSeconds,
                       ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted,
+                    color = colors.inkMuted,
                   )
                 }
                 GlassSecondaryButton(
                   text = strings.returnComponent,
-                  contentColor = MintSuccess,
+                  contentColor = colors.mint,
                   onClick = { onReturnHolding(holding) },
                 )
               }
@@ -338,7 +336,7 @@ fun ComponentDetailScreen(
               Text(
                 text = strings.noLogsAvailable,
                 style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
+                color = colors.inkSecondary,
                 modifier = Modifier.padding(16.dp),
               )
             }
@@ -355,6 +353,9 @@ fun ComponentDetailScreen(
   if (component != null && showDeleteConfirm) {
     AlertDialog(
       onDismissRequest = { showDeleteConfirm = false },
+      containerColor = colors.dialogContainer,
+      titleContentColor = colors.inkPrimary,
+      textContentColor = colors.inkSecondary,
       title = { Text("${strings.deleteLabel}: ${component.componentName}?") },
       text = {
         Text(
@@ -371,7 +372,7 @@ fun ComponentDetailScreen(
             onDelete(component)
           },
         ) {
-          Text(strings.deleteLabel, color = LowStockCoral)
+          Text(strings.deleteLabel, color = colors.lowStock)
         }
       },
       dismissButton = {
@@ -386,6 +387,9 @@ fun ComponentDetailScreen(
     var notes by remember { mutableStateOf("") }
     AlertDialog(
       onDismissRequest = { showAdjustDialog = false },
+      containerColor = colors.dialogContainer,
+      titleContentColor = colors.inkPrimary,
+      textContentColor = colors.inkSecondary,
       title = { Text("${component.componentName} — ${strings.adjustStockButton}") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -393,14 +397,14 @@ fun ComponentDetailScreen(
             GlassSecondaryButton(
               text = strings.adjustStockAdd,
               icon = Icons.Filled.Add,
-              contentColor = if (isAdd) MintSuccess else InkMuted,
+              contentColor = if (isAdd) colors.mint else colors.inkMuted,
               onClick = { isAdd = true },
               modifier = Modifier.weight(1f),
             )
             GlassSecondaryButton(
               text = strings.adjustStockRemove,
               icon = Icons.Filled.Remove,
-              contentColor = if (!isAdd) LowStockCoral else InkMuted,
+              contentColor = if (!isAdd) colors.lowStock else colors.inkMuted,
               onClick = { isAdd = false },
               modifier = Modifier.weight(1f),
             )
@@ -411,12 +415,14 @@ fun ComponentDetailScreen(
             label = { Text("${strings.componentQtyLabel} (${component.unit})") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
+            colors = neumorphicTextFieldColors(),
           )
           OutlinedTextField(
             value = notes,
             onValueChange = { notes = it },
             label = { Text(strings.optionalNotesLabel) },
             singleLine = true,
+            colors = neumorphicTextFieldColors(),
           )
         }
       },
@@ -443,6 +449,9 @@ fun ComponentDetailScreen(
     var thresholdText by remember { mutableStateOf(component.lowStockThreshold.toString()) }
     AlertDialog(
       onDismissRequest = { showThresholdDialog = false },
+      containerColor = colors.dialogContainer,
+      titleContentColor = colors.inkPrimary,
+      textContentColor = colors.inkSecondary,
       title = { Text(strings.lowThresholdLabel) },
       text = {
         OutlinedTextField(
@@ -451,6 +460,7 @@ fun ComponentDetailScreen(
           label = { Text("${strings.lowThresholdLabel} (${component.unit})") },
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           singleLine = true,
+          colors = neumorphicTextFieldColors(),
         )
       },
       confirmButton = {
@@ -478,6 +488,7 @@ private fun DetailMetricTile(
   fg: Color,
   modifier: Modifier = Modifier,
 ) {
+  val colors = LocalLabStockColors.current
   Column(
     modifier =
       modifier
@@ -487,6 +498,6 @@ private fun DetailMetricTile(
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     AnimatedCounterText(count = count, style = MaterialTheme.typography.headlineSmall, color = fg)
-    Text(text = label, style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+    Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.inkSecondary)
   }
 }

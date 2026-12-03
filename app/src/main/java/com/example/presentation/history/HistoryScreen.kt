@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -53,10 +55,9 @@ import com.example.presentation.issue.QrTicketDialog
 import com.example.ui.components.EmptyStateGlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.LiquidGlassSurface
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
+import com.example.ui.theme.neumorphicDebossed
 import dev.chrisbanes.haze.HazeState
 import java.io.File
 import java.time.LocalDate
@@ -87,6 +88,7 @@ fun HistoryScreen(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val isHindi = strings.navHistory == "रिकॉर्ड"
 
   var searchQuery by remember { mutableStateOf("") }
@@ -145,12 +147,12 @@ fun HistoryScreen(
             Text(
               text = strings.navHistory,
               style = MaterialTheme.typography.headlineMedium,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
             Text(
               text = "${filteredLogs.size} / ${logs.size}",
               style = MaterialTheme.typography.bodySmall,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
           GlassPrimaryButton(
@@ -163,11 +165,10 @@ fun HistoryScreen(
       }
 
       item {
-        LiquidGlassSurface(
-          hazeState = hazeState,
-          cornerRadius = 22.dp,
-          surfaceAlpha = 0.56f,
-          modifier = Modifier.fillMaxWidth(),
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .neumorphicDebossed(cornerRadius = 22.dp, depth = 3.dp, blurRadius = 6.dp)
         ) {
           OutlinedTextField(
             value = searchQuery,
@@ -183,6 +184,17 @@ fun HistoryScreen(
             placeholder = { Text(strings.searchPlaceholder) },
             singleLine = true,
             shape = RoundedCornerShape(22.dp),
+            colors =
+              OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = colors.inkPrimary,
+                unfocusedTextColor = colors.inkPrimary,
+                focusedPlaceholderColor = colors.inkSecondary,
+                unfocusedPlaceholderColor = colors.inkSecondary,
+              ),
             modifier = Modifier.fillMaxWidth(),
           )
         }
@@ -262,6 +274,9 @@ fun HistoryScreen(
       }
     AlertDialog(
       onDismissRequest = { viewingPhotoLog = null },
+      containerColor = colors.dialogContainer,
+      titleContentColor = colors.inkPrimary,
+      textContentColor = colors.inkSecondary,
       title = { Text("${log.componentName} — ${strings.capturedPhotoLabel}") },
       text = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -277,12 +292,12 @@ fun HistoryScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
           } else {
-            Text(strings.photoUnavailable, color = InkSecondary)
+            Text(strings.photoUnavailable, color = colors.inkSecondary)
           }
           Text(
             text = "${log.studentName ?: ""} • ${log.quantity} ${log.unit}",
             style = MaterialTheme.typography.bodySmall,
-            color = InkSecondary,
+            color = colors.inkSecondary,
           )
         }
       },
@@ -296,7 +311,7 @@ fun HistoryScreen(
             viewingPhotoLog = null
           }
         ) {
-          Text(strings.deletePhotoLabel, color = LowStockCoral)
+          Text(strings.deletePhotoLabel, color = colors.lowStock)
         }
       },
     )

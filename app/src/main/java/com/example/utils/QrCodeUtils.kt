@@ -12,6 +12,26 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.io.File
 
 object QrCodeUtils {
+  private val STRICT_ISSUE_QR_REGEX = Regex("^LABSTOCK:[A-Z0-9]{8,16}$")
+  const val MAX_QR_PAYLOAD_LENGTH = 64
+
+  fun sanitizeAndValidateIssueQr(raw: String): String? {
+    if (raw.length > MAX_QR_PAYLOAD_LENGTH * 2) return null
+    val cleaned =
+      raw
+        .trim()
+        .filter { ch -> !ch.isISOControl() && ch != '\u0000' }
+    if (cleaned.length > MAX_QR_PAYLOAD_LENGTH) return null
+    return cleaned.takeIf { STRICT_ISSUE_QR_REGEX.matches(it) }
+  }
+
+  fun sanitizeForDisplay(raw: String, maxLen: Int = 40): String {
+    return raw
+      .trim()
+      .filter { ch -> !ch.isISOControl() && ch != '\u0000' }
+      .take(maxLen)
+  }
+
   fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap {
     val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
     val width = bitMatrix.width

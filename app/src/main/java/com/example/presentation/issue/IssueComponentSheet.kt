@@ -65,19 +65,9 @@ import com.example.domain.models.IssueReceipt
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
 import com.example.ui.components.SuccessFeedbackBanner
-import com.example.ui.theme.AuroraPearl
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.IndigoAccent
-import com.example.ui.theme.IndigoSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.LowStockCoralSoft
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
+import com.example.ui.theme.neumorphicTextFieldColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,6 +84,7 @@ fun IssueComponentSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val haptics = LocalHapticFeedback.current
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
 
   var selectedStudentId by remember(preselectedStudentId) { mutableStateOf(preselectedStudentId) }
   var selectedComponentId by remember(preselectedComponentId) { mutableStateOf(preselectedComponentId) }
@@ -127,7 +118,8 @@ fun IssueComponentSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = AuroraPearl,
+    containerColor = colors.sheetContainer,
+    contentColor = colors.inkPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
@@ -148,6 +140,7 @@ fun IssueComponentSheet(
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",
+                tint = colors.inkPrimary,
               )
             }
           }
@@ -155,7 +148,7 @@ fun IssueComponentSheet(
             Text(
               text = strings.issueComponent,
               style = MaterialTheme.typography.headlineSmall,
-              color = InkPrimary,
+              color = colors.inkPrimary,
             )
             if (issuedReceipt == null) {
               Text(
@@ -166,7 +159,7 @@ fun IssueComponentSheet(
                     else -> "3/3 • ${strings.componentQtyLabel}"
                   },
                 style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary,
+                color = colors.inkSecondary,
               )
             }
           }
@@ -179,7 +172,7 @@ fun IssueComponentSheet(
                   Modifier.height(6.dp)
                     .width(if (step == stage) 26.dp else 12.dp)
                     .clip(CircleShape)
-                    .background(if (step <= stage) CeruleanDeep else Color(0xFFCBD5E1))
+                    .background(if (step <= stage) colors.cerulean else colors.dividerColor)
               )
             }
           }
@@ -230,6 +223,7 @@ fun IssueComponentSheet(
                     placeholder = { Text(strings.searchStudents) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
+                    colors = neumorphicTextFieldColors(),
                     modifier = Modifier.weight(1f).testTag("issue_student_search"),
                   )
                   IconButton(
@@ -237,13 +231,13 @@ fun IssueComponentSheet(
                     modifier =
                       Modifier.size(52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(IndigoSoft)
+                        .background(colors.indigoSoft)
                         .testTag("issue_quick_add_student_toggle"),
                   ) {
                     Icon(
                       imageVector = Icons.Filled.PersonAdd,
                       contentDescription = strings.addStudent,
-                      tint = IndigoAccent,
+                      tint = colors.indigo,
                     )
                   }
                 }
@@ -251,7 +245,7 @@ fun IssueComponentSheet(
                 AnimatedVisibility(visible = showQuickAddStudent) {
                   Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = IndigoSoft.copy(alpha = 0.7f),
+                    color = colors.indigoSoft.copy(alpha = if (colors.isDark) 0.90f else 0.72f),
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                   ) {
                     Column(
@@ -261,13 +255,14 @@ fun IssueComponentSheet(
                       Text(
                         text = strings.addStudent,
                         style = MaterialTheme.typography.titleSmall,
-                        color = IndigoAccent,
+                        color = colors.indigo,
                       )
                       OutlinedTextField(
                         value = newStudentName,
                         onValueChange = { newStudentName = it },
                         label = { Text(strings.studentNameFieldLabel) },
                         singleLine = true,
+                        colors = neumorphicTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                       )
                       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,6 +271,7 @@ fun IssueComponentSheet(
                           onValueChange = { newStudentRoll = it },
                           label = { Text(strings.rollNumberFieldLabel) },
                           singleLine = true,
+                          colors = neumorphicTextFieldColors(),
                           modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -283,6 +279,7 @@ fun IssueComponentSheet(
                           onValueChange = { newStudentTrade = it },
                           label = { Text(strings.tradeFieldLabel) },
                           singleLine = true,
+                          colors = neumorphicTextFieldColors(),
                           modifier = Modifier.weight(1.3f),
                         )
                       }
@@ -290,7 +287,7 @@ fun IssueComponentSheet(
                         Text(
                           text = inlineStudentError!!,
                           style = MaterialTheme.typography.bodySmall,
-                          color = LowStockCoral,
+                          color = colors.lowStock,
                         )
                       }
                       Row(
@@ -346,7 +343,7 @@ fun IssueComponentSheet(
                   Text(
                     text = strings.noStudentsFoundIssueHint,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkMuted,
+                    color = colors.inkMuted,
                     modifier = Modifier.padding(vertical = 24.dp),
                   )
                 } else {
@@ -358,7 +355,7 @@ fun IssueComponentSheet(
                       val isPicked = student.id == selectedStudentId
                       Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isPicked) CeruleanSoft else Color.White,
+                        color = if (isPicked) colors.ceruleanSoft else colors.subCardFill,
                         modifier =
                           Modifier.fillMaxWidth()
                             .minimumInteractiveComponentSize()
@@ -376,19 +373,19 @@ fun IssueComponentSheet(
                             Text(
                               text = student.studentName,
                               style = MaterialTheme.typography.titleMedium,
-                              color = InkPrimary,
+                              color = colors.inkPrimary,
                             )
                             Text(
                               text = "Roll No. ${student.rollNumber} • ${student.trade}",
                               style = MaterialTheme.typography.bodySmall,
-                              color = InkSecondary,
+                              color = colors.inkSecondary,
                             )
                           }
                           if (isPicked) {
                             Icon(
                               imageVector = Icons.Filled.Check,
                               contentDescription = null,
-                              tint = CeruleanDeep,
+                              tint = colors.cerulean,
                             )
                           }
                         }
@@ -404,14 +401,14 @@ fun IssueComponentSheet(
                 if (selectedStudent != null) {
                   Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = IndigoSoft,
+                    color = colors.indigoSoft,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                   ) {
                     Text(
                       text =
                         "${strings.studentLabel}: ${selectedStudent.studentName} (Roll ${selectedStudent.rollNumber})",
                       style = MaterialTheme.typography.labelLarge,
-                      color = IndigoAccent,
+                      color = colors.indigo,
                       modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                   }
@@ -424,6 +421,7 @@ fun IssueComponentSheet(
                   placeholder = { Text(strings.searchComponents) },
                   singleLine = true,
                   shape = RoundedCornerShape(18.dp),
+                  colors = neumorphicTextFieldColors(),
                   modifier = Modifier.fillMaxWidth().testTag("issue_component_search"),
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -442,7 +440,7 @@ fun IssueComponentSheet(
                   Text(
                     text = strings.noComponentsFoundIssueHint,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkMuted,
+                    color = colors.inkMuted,
                     modifier = Modifier.padding(vertical = 24.dp),
                   )
                 } else {
@@ -454,7 +452,7 @@ fun IssueComponentSheet(
                       val hasStock = item.availableQuantity > 0
                       Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = if (hasStock) Color.White else Color(0xFFF1F5F9),
+                        color = if (hasStock) colors.subCardFill else colors.neutralPillBg,
                         modifier =
                           Modifier.fillMaxWidth()
                             .minimumInteractiveComponentSize()
@@ -473,7 +471,7 @@ fun IssueComponentSheet(
                           Icon(
                             imageVector = Icons.Filled.Memory,
                             contentDescription = null,
-                            tint = if (hasStock) CeruleanDeep else InkMuted,
+                            tint = if (hasStock) colors.cerulean else colors.inkMuted,
                             modifier = Modifier.size(22.dp),
                           )
                           Spacer(modifier = Modifier.width(12.dp))
@@ -481,12 +479,12 @@ fun IssueComponentSheet(
                             Text(
                               text = item.componentName,
                               style = MaterialTheme.typography.titleMedium,
-                              color = if (hasStock) InkPrimary else InkMuted,
+                              color = if (hasStock) colors.inkPrimary else colors.inkMuted,
                             )
                             Text(
                               text = item.category,
                               style = MaterialTheme.typography.bodySmall,
-                              color = InkSecondary,
+                              color = colors.inkSecondary,
                             )
                           }
                           Box(
@@ -494,9 +492,9 @@ fun IssueComponentSheet(
                               Modifier.clip(RoundedCornerShape(12.dp))
                                 .background(
                                   when {
-                                    !hasStock -> LowStockCoralSoft
-                                    item.isLowStock -> LowStockCoralSoft
-                                    else -> MintSuccessSoft
+                                    !hasStock -> colors.lowStockSoft
+                                    item.isLowStock -> colors.lowStockSoft
+                                    else -> colors.mintSoft
                                   }
                                 )
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -506,7 +504,7 @@ fun IssueComponentSheet(
                               style = MaterialTheme.typography.labelSmall,
                               fontWeight = FontWeight.SemiBold,
                               color =
-                                if (!hasStock || item.isLowStock) LowStockCoral else MintSuccess,
+                                if (!hasStock || item.isLowStock) colors.lowStock else colors.mint,
                             )
                           }
                         }
@@ -529,7 +527,7 @@ fun IssueComponentSheet(
               ) {
                 Surface(
                   shape = RoundedCornerShape(20.dp),
-                  color = Color.White,
+                  color = colors.subCardFill,
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Column(
@@ -539,17 +537,17 @@ fun IssueComponentSheet(
                     Text(
                       text = "${strings.studentLabel}: ${stud?.studentName ?: "-"} (Roll ${stud?.rollNumber ?: "-"})",
                       style = MaterialTheme.typography.titleSmall,
-                      color = IndigoAccent,
+                      color = colors.indigo,
                     )
                     Text(
                       text = "${strings.componentLabel}: ${comp?.componentName ?: "-"}",
                       style = MaterialTheme.typography.titleMedium,
-                      color = InkPrimary,
+                      color = colors.inkPrimary,
                     )
                     Text(
                       text = "${strings.available}: $maxAvail ${comp?.unit ?: "pcs"}",
                       style = MaterialTheme.typography.bodySmall,
-                      color = if (maxAvail <= 0) LowStockCoral else MintSuccess,
+                      color = if (maxAvail <= 0) colors.lowStock else colors.mint,
                     )
                   }
                 }
@@ -569,10 +567,10 @@ fun IssueComponentSheet(
                     modifier =
                       Modifier.size(52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(CeruleanSoft)
+                        .background(colors.ceruleanSoft)
                         .testTag("issue_qty_minus"),
                   ) {
-                    Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = CeruleanDeep)
+                    Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = colors.cerulean)
                   }
 
                   OutlinedTextField(
@@ -587,6 +585,7 @@ fun IssueComponentSheet(
                       MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(16.dp),
+                    colors = neumorphicTextFieldColors(),
                     modifier = Modifier.weight(1f).testTag("issue_qty_input"),
                   )
 
@@ -600,10 +599,10 @@ fun IssueComponentSheet(
                     modifier =
                       Modifier.size(52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(CeruleanSoft)
+                        .background(colors.ceruleanSoft)
                         .testTag("issue_qty_plus"),
                   ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Increase", tint = CeruleanDeep)
+                    Icon(Icons.Filled.Add, contentDescription = "Increase", tint = colors.cerulean)
                   }
                 }
 
@@ -613,6 +612,7 @@ fun IssueComponentSheet(
                   label = { Text(strings.practicalNotesLabel) },
                   singleLine = true,
                   shape = RoundedCornerShape(16.dp),
+                  colors = neumorphicTextFieldColors(),
                   modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -620,7 +620,7 @@ fun IssueComponentSheet(
                   Text(
                     text = errorMsg!!,
                     style = MaterialTheme.typography.bodySmall,
-                    color = LowStockCoral,
+                    color = colors.lowStock,
                   )
                 }
 

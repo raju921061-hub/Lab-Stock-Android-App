@@ -9,6 +9,7 @@ import com.example.data.database.LabStockDatabase
 import com.example.data.entities.InventoryEntity
 import com.example.data.entities.LogEntity
 import com.example.data.entities.StudentEntity
+import com.example.domain.StockMath
 import com.example.domain.models.ActivityLogItem
 import com.example.domain.models.BackupInventoryDto
 import com.example.domain.models.BackupLogDto
@@ -16,6 +17,7 @@ import com.example.domain.models.BackupPayload
 import com.example.domain.models.BackupStudentDto
 import com.example.domain.models.ComponentSearchHit
 import com.example.domain.models.DashboardSummary
+import com.example.domain.models.ExportFilter
 import com.example.domain.models.IssueReceipt
 import com.example.domain.models.IssuedHolding
 import com.example.domain.models.LogEventType
@@ -24,16 +26,22 @@ import com.example.domain.models.QrLookupResult
 import com.example.domain.models.StudentSearchHit
 import com.example.domain.models.UndoableStockAdjustment
 import com.example.domain.models.UniversalSearchResults
+import com.example.security.SecurityUtils
+import com.example.ui.theme.AppLanguage
 import com.example.utils.LocalPhotoMatcher
+import com.example.utils.QrCodeUtils
+import com.example.utils.ReportSnapshot
 import java.io.File
 import java.io.OutputStream
 import java.time.Clock
 import java.time.ZonedDateTime
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 sealed class OperationResult<out T> {
@@ -70,12 +78,9 @@ class LabStockRepository(
 
   val dashboardSummary: Flow<DashboardSummary> =
     combine(allComponents, activeHoldings, allStudents) { components, holdings, students ->
-      DashboardSummary(
-        totalStockUnits = components.sumOf { it.totalQuantity },
-        availableStockUnits = components.sumOf { it.availableQuantity },
-        totalComponentTypes = components.size,
-        currentlyIssuedUnits = holdings.sumOf { it.outstandingQuantity },
-        lowStockCount = components.count { it.isLowStock },
+      StockMath.computeDashboardSummary(
+        components = components,
+        activeHoldings = holdings,
         studentCount = students.size,
       )
     }
@@ -385,13 +390,16 @@ class LabStockRepository(
         inventoryDao.getComponentById(componentId)
           ?: return@withTransaction OperationResult.Error("Component not found.")
 
-      val newTotal = current.totalQuantity + deltaTotal
-      val newAvailable = current.availableQuantity + deltaTotal
-      if (newTotal < 0 || newAvailable < 0) {
-        return@withTransaction OperationResult.Error(
-          "Cannot reduce stock below currently issued quantity (${current.issuedQuantity})."
+      val calc =
+        StockMath.applyStockAdjustment(
+          totalQuantity = current.totalQuantity,
+          availableQuantity = current.availableQuantity,
+          deltaTotal = deltaTotal,
         )
+      if (calc is StockMath.StockCalcResult.Invalid) {
+        return@withTransaction OperationResult.Error(calc.errorMessage)
       }
+      val next = (calc as StockMath.StockCalcResult.Valid).value
 
       val nowZoned = ZonedDateTime.now(clockProvider())
       val now = nowZoned.toInstant().toEpochMilli()
@@ -399,8 +407,8 @@ class LabStockRepository(
       val offsetSeconds = nowZoned.offset.totalSeconds
       inventoryDao.updateComponent(
         current.copy(
-          totalQuantity = newTotal,
-          availableQuantity = newAvailable,
+          totalQuantity = next.totalQuantity,
+          availableQuantity = next.availableQuantity,
           updatedAt = now,
         )
       )
@@ -443,17 +451,21 @@ class LabStockRepository(
         inventoryDao.getComponentById(adjustment.componentId)
           ?: return@withTransaction OperationResult.Error("Component no longer exists.")
       val reverseDelta = -adjustment.deltaQuantity
-      val newTotal = current.totalQuantity + reverseDelta
-      val newAvailable = current.availableQuantity + reverseDelta
-      if (newTotal < 0 || newAvailable < 0) {
-        return@withTransaction OperationResult.Error(
-          "Cannot undo adjustment because units have already been issued."
+      val calc =
+        StockMath.applyStockAdjustment(
+          totalQuantity = current.totalQuantity,
+          availableQuantity = current.availableQuantity,
+          deltaTotal = reverseDelta,
+          belowIssuedErrorMessage = "Cannot undo adjustment because units have already been issued.",
         )
+      if (calc is StockMath.StockCalcResult.Invalid) {
+        return@withTransaction OperationResult.Error(calc.errorMessage)
       }
+      val next = (calc as StockMath.StockCalcResult.Valid).value
       inventoryDao.updateComponent(
         current.copy(
-          totalQuantity = newTotal,
-          availableQuantity = newAvailable,
+          totalQuantity = next.totalQuantity,
+          availableQuantity = next.availableQuantity,
           updatedAt = System.currentTimeMillis(),
         )
       )
@@ -489,11 +501,18 @@ class LabStockRepository(
         inventoryDao.getComponentById(componentId)
           ?: return@withTransaction OperationResult.Error("Selected component not found.")
 
-      if (component.availableQuantity < quantity) {
-        return@withTransaction OperationResult.Error(
-          "Only ${component.availableQuantity} ${component.unit} of ${component.componentName} available."
+      val issueCalc =
+        StockMath.applyIssue(
+          componentName = component.componentName,
+          unit = component.unit,
+          totalQuantity = component.totalQuantity,
+          availableQuantity = component.availableQuantity,
+          issueQuantity = quantity,
         )
+      if (issueCalc is StockMath.StockCalcResult.Invalid) {
+        return@withTransaction OperationResult.Error(issueCalc.errorMessage)
       }
+      val nextStock = (issueCalc as StockMath.StockCalcResult.Valid).value
 
       val nowZoned = ZonedDateTime.now(clockProvider())
       val now = nowZoned.toInstant().toEpochMilli()
@@ -503,7 +522,7 @@ class LabStockRepository(
         "LABSTOCK:${UUID.randomUUID().toString().replace("-", "").take(10).uppercase()}"
       inventoryDao.updateComponent(
         component.copy(
-          availableQuantity = component.availableQuantity - quantity,
+          availableQuantity = nextStock.availableQuantity,
           updatedAt = now,
         )
       )
@@ -558,28 +577,30 @@ class LabStockRepository(
         return@withTransaction OperationResult.Error("Selected log is not an issue record.")
       }
 
-      val alreadyReturned = logDao.getReturnedQuantityForIssue(issueLogId)
-      val outstanding = (issueLog.quantity - alreadyReturned).coerceAtLeast(0)
-      if (outstanding == 0) {
-        return@withTransaction OperationResult.Error("This issue has already been fully returned.")
-      }
-      if (returnQuantity > outstanding) {
-        return@withTransaction OperationResult.Error(
-          "Cannot return $returnQuantity unit(s). Only $outstanding unit(s) remain outstanding."
-        )
-      }
-
       val component =
         inventoryDao.getComponentById(issueLog.componentId)
           ?: return@withTransaction OperationResult.Error("Component record not found.")
+
+      val alreadyReturned = logDao.getReturnedQuantityForIssue(issueLogId)
+      val returnCalc =
+        StockMath.applyReturn(
+          totalQuantity = component.totalQuantity,
+          availableQuantity = component.availableQuantity,
+          originalIssuedQuantity = issueLog.quantity,
+          alreadyReturnedQuantity = alreadyReturned,
+          returnQuantity = returnQuantity,
+        )
+      if (returnCalc is StockMath.StockCalcResult.Invalid) {
+        return@withTransaction OperationResult.Error(returnCalc.errorMessage)
+      }
+      val returnNext = (returnCalc as StockMath.StockCalcResult.Valid).value
 
       val nowZoned = ZonedDateTime.now(clockProvider())
       val now = nowZoned.toInstant().toEpochMilli()
       val zoneId = nowZoned.zone.id
       val offsetSeconds = nowZoned.offset.totalSeconds
-      val updatedAvailable = (component.availableQuantity + returnQuantity).coerceAtMost(component.totalQuantity)
       inventoryDao.updateComponent(
-        component.copy(availableQuantity = updatedAvailable, updatedAt = now)
+        component.copy(availableQuantity = returnNext.newAvailableQuantity, updatedAt = now)
       )
 
       val returnLogId =
@@ -597,18 +618,22 @@ class LabStockRepository(
             notes = notes.trim(),
           )
         )
-      val remainingAfter = outstanding - returnQuantity
       val message =
-        if (remainingAfter == 0) "Returned ($returnQuantity ${component.unit}) — Fully Returned!"
-        else "Returned $returnQuantity ${component.unit}. $remainingAfter remaining."
+        if (returnNext.remainingOutstanding == 0) {
+          "Returned ($returnQuantity ${component.unit}) — Fully Returned!"
+        } else {
+          "Returned $returnQuantity ${component.unit}. ${returnNext.remainingOutstanding} remaining."
+        }
       OperationResult.Success(returnLogId, message)
     }
   }
 
   suspend fun findIssueByQrCode(rawQr: String): QrLookupResult {
-    val cleanCode = rawQr.trim()
-    if (cleanCode.isEmpty()) return QrLookupResult.InvalidOrUnknown(rawQr)
-    val row = logDao.findHoldingByIssueCode(cleanCode) ?: return QrLookupResult.InvalidOrUnknown(cleanCode)
+    val cleanCode =
+      QrCodeUtils.sanitizeAndValidateIssueQr(rawQr)
+        ?: return QrLookupResult.InvalidOrUnknown(QrCodeUtils.sanitizeForDisplay(rawQr))
+    val row =
+      logDao.findHoldingByIssueCode(cleanCode) ?: return QrLookupResult.InvalidOrUnknown(cleanCode)
     val holding = row.toModel()
     return if (holding.outstandingQuantity > 0) {
       QrLookupResult.FoundActive(holding)
@@ -663,6 +688,30 @@ class LabStockRepository(
     log.returnPhotoPath?.let { path -> runCatching { File(path).delete() } }
     logDao.clearReturnPhoto(logId)
   }
+
+  suspend fun buildLiveReportSnapshot(
+    appName: String,
+    filter: ExportFilter,
+    language: AppLanguage = AppLanguage.ENGLISH,
+  ): ReportSnapshot =
+    withContext(Dispatchers.IO) {
+      val components = inventoryDao.getAllComponentsOnce()
+      val students = studentDao.getAllStudentsOnce()
+      val logs = logDao.getAllJoinedLogsOnce().map { it.toModel() }
+      val holdings = logDao.getActiveHoldingsOnce().map { it.toModel() }
+      val summary = StockMath.computeDashboardSummary(components, holdings, students.size)
+      ReportSnapshot(
+        appName = appName.ifBlank { "LABSTOCK" },
+        generatedAt = ZonedDateTime.now(clockProvider()).toInstant().toEpochMilli(),
+        filter = filter,
+        summary = summary,
+        components = components,
+        students = students,
+        logs = logs,
+        activeHoldings = holdings,
+        language = language,
+      )
+    }
 
   suspend fun exportBackupJson(appName: String): String {
     val students =
@@ -745,36 +794,210 @@ class LabStockRepository(
     }
   }
 
-  suspend fun restoreBackupFile(backupFile: File): OperationResult<String> {
+  suspend fun restoreBackupFile(
+    backupFile: File,
+    context: Context? = null,
+  ): OperationResult<String> {
     if (!backupFile.exists() || backupFile.length() == 0L) {
       return OperationResult.Error("Selected backup file is empty.")
+    }
+    if (backupFile.length() > MAX_BACKUP_FILE_BYTES) {
+      return OperationResult.Error("Selected backup file exceeds the 50 MB safety limit.")
     }
 
     val header = ByteArray(16)
     val bytesRead =
       backupFile.inputStream().use { input -> input.read(header) }
-    val isSqlite =
+    val isPlainSqlite =
       bytesRead == 16 &&
         String(header, 0, 15, Charsets.US_ASCII) == "SQLite format 3"
 
-    return if (isSqlite) {
-      restoreRoomDatabaseFile(backupFile)
-    } else {
+    if (isPlainSqlite) {
+      return restoreRoomDatabaseFile(backupFile, context)
+    }
+
+    val looksLikeJson =
+      runCatching {
+          backupFile.bufferedReader(Charsets.UTF_8).use { reader ->
+            var ch = reader.read()
+            while (ch != -1 && ch.toChar().isWhitespace()) {
+              ch = reader.read()
+            }
+            ch == '{'.code
+          }
+        }
+        .getOrDefault(false)
+
+    if (looksLikeJson) {
       val rawText =
         runCatching { backupFile.readText(Charsets.UTF_8) }
           .getOrElse {
             return OperationResult.Error("Unrecognized backup file format.")
           }
-      if (!rawText.trimStart().startsWith("{")) {
-        return OperationResult.Error(
-          "Invalid backup file: expected a Room SQLite (.db) database or JSON backup."
-        )
-      }
-      restoreBackupJson(rawText)
+      return restoreBackupJson(rawText, context)
     }
+
+    if (context != null && SecurityUtils.isSqlCipherNativeAvailable()) {
+      return restoreEncryptedRoomDatabaseFile(backupFile, context)
+    }
+
+    return OperationResult.Error(
+      "Invalid backup file: expected a Room SQLite (.db) database or JSON backup."
+    )
   }
 
-  private suspend fun restoreRoomDatabaseFile(sqliteFile: File): OperationResult<String> {
+  private suspend fun restoreEncryptedRoomDatabaseFile(
+    encryptedFile: File,
+    context: Context,
+  ): OperationResult<String> {
+    val payload =
+      try {
+        val passphrase = SecurityUtils.getOrCreateDatabasePassphrase(context)
+        val passString = String(passphrase, Charsets.UTF_8)
+        net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            encryptedFile.absolutePath,
+            passString,
+            null,
+            net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY,
+            null,
+          )
+          .use { sqlite ->
+            sqlite.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+              val integrity = if (cursor.moveToFirst()) cursor.getString(0) else ""
+              if (!integrity.equals("ok", ignoreCase = true)) {
+                return OperationResult.Error("Encrypted SQLite integrity check failed.")
+              }
+            }
+            readPayloadFromSqlCipher(sqlite)
+              ?: return OperationResult.Error("Incompatible or missing LabStock tables in database.")
+          }
+      } catch (e: Exception) {
+        return OperationResult.Error(
+          "Invalid or encrypted Room database file: ${e.localizedMessage ?: "Cannot decrypt with this device key"}"
+        )
+      }
+
+    return applyValidatedBackupPayload(payload, context)
+  }
+
+  private fun readPayloadFromSqlCipher(
+    sqlite: net.zetetic.database.sqlcipher.SQLiteDatabase
+  ): BackupPayload? {
+    val tables = mutableSetOf<String>()
+    sqlite.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
+      while (cursor.moveToNext()) tables.add(cursor.getString(0))
+    }
+    if (!tables.containsAll(listOf("students", "inventory", "logs"))) return null
+
+    val students = mutableListOf<BackupStudentDto>()
+    sqlite.rawQuery("SELECT * FROM students", null).use { c ->
+      val idIdx = c.getColumnIndex("id")
+      val nameIdx = c.getColumnIndex("studentName")
+      val rollIdx = c.getColumnIndex("rollNumber")
+      if (idIdx < 0 || nameIdx < 0 || rollIdx < 0) return null
+      val tradeIdx = c.getColumnIndex("trade")
+      val branchIdx = c.getColumnIndex("branch")
+      val batchIdx = c.getColumnIndex("batch")
+      val createdIdx = c.getColumnIndex("createdAt")
+      while (c.moveToNext()) {
+        students.add(
+          BackupStudentDto(
+            id = c.getLong(idIdx),
+            studentName = c.getString(nameIdx).orEmpty(),
+            rollNumber = c.getString(rollIdx).orEmpty(),
+            trade = if (tradeIdx >= 0) c.getString(tradeIdx).orEmpty() else "",
+            branch = if (branchIdx >= 0) c.getString(branchIdx).orEmpty() else "",
+            batch = if (batchIdx >= 0) c.getString(batchIdx).orEmpty() else "",
+            createdAt = if (createdIdx >= 0) c.getLong(createdIdx) else System.currentTimeMillis(),
+          )
+        )
+      }
+    }
+
+    val inventory = mutableListOf<BackupInventoryDto>()
+    sqlite.rawQuery("SELECT * FROM inventory", null).use { c ->
+      val idIdx = c.getColumnIndex("id")
+      val nameIdx = c.getColumnIndex("componentName")
+      val totalIdx = c.getColumnIndex("totalQuantity")
+      val availIdx = c.getColumnIndex("availableQuantity")
+      if (idIdx < 0 || nameIdx < 0 || totalIdx < 0 || availIdx < 0) return null
+      val catIdx = c.getColumnIndex("category")
+      val unitIdx = c.getColumnIndex("unit")
+      val threshIdx = c.getColumnIndex("lowStockThreshold")
+      val descIdx = c.getColumnIndex("description")
+      val refIdx = c.getColumnIndex("referenceImagePath")
+      val createdIdx = c.getColumnIndex("createdAt")
+      val updatedIdx = c.getColumnIndex("updatedAt")
+      while (c.moveToNext()) {
+        inventory.add(
+          BackupInventoryDto(
+            id = c.getLong(idIdx),
+            componentName = c.getString(nameIdx).orEmpty(),
+            category = if (catIdx >= 0) c.getString(catIdx).orEmpty() else "General",
+            totalQuantity = c.getInt(totalIdx),
+            availableQuantity = c.getInt(availIdx),
+            unit = if (unitIdx >= 0) c.getString(unitIdx).orEmpty() else "pcs",
+            lowStockThreshold = if (threshIdx >= 0) c.getInt(threshIdx) else 2,
+            description = if (descIdx >= 0) c.getString(descIdx).orEmpty() else "",
+            referenceImagePath =
+              if (refIdx >= 0 && !c.isNull(refIdx)) c.getString(refIdx) else null,
+            createdAt = if (createdIdx >= 0) c.getLong(createdIdx) else System.currentTimeMillis(),
+            updatedAt = if (updatedIdx >= 0) c.getLong(updatedIdx) else System.currentTimeMillis(),
+          )
+        )
+      }
+    }
+
+    val logs = mutableListOf<BackupLogDto>()
+    sqlite.rawQuery("SELECT * FROM logs", null).use { c ->
+      val idIdx = c.getColumnIndex("id")
+      val typeIdx = c.getColumnIndex("eventType")
+      val compIdx = c.getColumnIndex("componentId")
+      val qtyIdx = c.getColumnIndex("quantity")
+      val tsIdx = c.getColumnIndex("timestamp")
+      if (idIdx < 0 || typeIdx < 0 || compIdx < 0 || qtyIdx < 0 || tsIdx < 0) return null
+      val studIdx = c.getColumnIndex("studentId")
+      val zoneIdx = c.getColumnIndex("zoneId")
+      val offsetIdx = c.getColumnIndex("offsetSeconds")
+      val relIdx = c.getColumnIndex("relatedIssueLogId")
+      val codeIdx = c.getColumnIndex("issueCode")
+      val photoIdx = c.getColumnIndex("returnPhotoPath")
+      val notesIdx = c.getColumnIndex("notes")
+      while (c.moveToNext()) {
+        logs.add(
+          BackupLogDto(
+            id = c.getLong(idIdx),
+            eventType = c.getString(typeIdx).orEmpty(),
+            studentId = if (studIdx >= 0 && !c.isNull(studIdx)) c.getLong(studIdx) else null,
+            componentId = c.getLong(compIdx),
+            quantity = c.getInt(qtyIdx),
+            timestamp = c.getLong(tsIdx),
+            zoneId = if (zoneIdx >= 0) c.getString(zoneIdx).orEmpty() else "",
+            offsetSeconds = if (offsetIdx >= 0) c.getInt(offsetIdx) else 0,
+            relatedIssueLogId = if (relIdx >= 0 && !c.isNull(relIdx)) c.getLong(relIdx) else null,
+            issueCode = if (codeIdx >= 0 && !c.isNull(codeIdx)) c.getString(codeIdx) else null,
+            returnPhotoPath =
+              if (photoIdx >= 0 && !c.isNull(photoIdx)) c.getString(photoIdx) else null,
+            notes = if (notesIdx >= 0) c.getString(notesIdx).orEmpty() else "",
+          )
+        )
+      }
+    }
+
+    return BackupPayload(
+      schemaVersion = 3,
+      appName = "LABSTOCK",
+      exportedAt = System.currentTimeMillis(),
+      students = students,
+      inventory = inventory,
+      logs = logs,
+    )
+  }
+
+  private suspend fun restoreRoomDatabaseFile(
+    sqliteFile: File,
+    context: Context? = null,
+  ): OperationResult<String> {
     val payload =
       try {
         SQLiteDatabase.openDatabase(
@@ -950,24 +1173,36 @@ class LabStockRepository(
         )
       }
 
-    return applyValidatedBackupPayload(payload)
+    return applyValidatedBackupPayload(payload, context)
   }
 
-  suspend fun restoreBackupJson(rawJson: String): OperationResult<String> {
+  suspend fun restoreBackupJson(
+    rawJson: String,
+    context: Context? = null,
+  ): OperationResult<String> {
+    if (rawJson.length > MAX_BACKUP_JSON_CHARS) {
+      return OperationResult.Error("Backup JSON exceeds maximum allowed size.")
+    }
     val payload =
       try {
         json.decodeFromString<BackupPayload>(rawJson)
       } catch (e: Exception) {
         return OperationResult.Error("Invalid backup file format: ${e.localizedMessage ?: "Parse error"}")
       }
-    return applyValidatedBackupPayload(payload)
+    return applyValidatedBackupPayload(payload, context)
   }
 
-  private suspend fun applyValidatedBackupPayload(payload: BackupPayload): OperationResult<String> {
+  private suspend fun applyValidatedBackupPayload(
+    payload: BackupPayload,
+    context: Context? = null,
+  ): OperationResult<String> {
     val validationError = validateBackupPayload(payload)
     if (validationError != null) {
       return OperationResult.Error(validationError)
     }
+
+    fun cleanText(value: String, maxLen: Int = MAX_FIELD_LEN): String =
+      value.trim().filter { !it.isISOControl() || it == '\n' }.take(maxLen)
 
     database.withTransaction {
       logDao.deleteAll()
@@ -978,11 +1213,11 @@ class LabStockRepository(
         payload.students.map {
           StudentEntity(
             id = it.id,
-            studentName = it.studentName.trim(),
-            rollNumber = it.rollNumber.trim(),
-            trade = it.trade.trim(),
-            branch = it.branch.trim(),
-            batch = it.batch.trim(),
+            studentName = cleanText(it.studentName, 120),
+            rollNumber = cleanText(it.rollNumber, 64),
+            trade = cleanText(it.trade, 120),
+            branch = cleanText(it.branch, 120),
+            batch = cleanText(it.batch, 64),
             createdAt = it.createdAt,
           )
         }
@@ -991,14 +1226,15 @@ class LabStockRepository(
         payload.inventory.map {
           InventoryEntity(
             id = it.id,
-            componentName = it.componentName.trim(),
-            category = it.category.trim().ifBlank { "General" },
+            componentName = cleanText(it.componentName, 160),
+            category = cleanText(it.category, 80).ifBlank { "General" },
             totalQuantity = it.totalQuantity,
             availableQuantity = it.availableQuantity,
-            unit = it.unit.trim().ifBlank { "pcs" },
+            unit = cleanText(it.unit, 32).ifBlank { "pcs" },
             lowStockThreshold = it.lowStockThreshold.coerceAtLeast(0),
-            description = it.description.trim(),
-            referenceImagePath = it.referenceImagePath,
+            description = cleanText(it.description, MAX_FIELD_LEN),
+            referenceImagePath =
+              SecurityUtils.sanitizeInternalMediaPath(context, it.referenceImagePath),
             createdAt = it.createdAt,
             updatedAt = it.updatedAt,
           )
@@ -1013,12 +1249,16 @@ class LabStockRepository(
             componentId = it.componentId,
             quantity = it.quantity,
             timestamp = it.timestamp,
-            zoneId = it.zoneId,
-            offsetSeconds = it.offsetSeconds,
+            zoneId = cleanText(it.zoneId, 64),
+            offsetSeconds = it.offsetSeconds.coerceIn(-64_800, 64_800),
             relatedIssueLogId = it.relatedIssueLogId,
-            issueCode = it.issueCode,
-            returnPhotoPath = it.returnPhotoPath,
-            notes = it.notes,
+            issueCode =
+              it.issueCode?.takeIf { c -> c.isNotBlank() }?.let { c ->
+                QrCodeUtils.sanitizeAndValidateIssueQr(c)
+              },
+            returnPhotoPath =
+              SecurityUtils.sanitizeInternalMediaPath(context, it.returnPhotoPath),
+            notes = cleanText(it.notes, MAX_FIELD_LEN),
           )
         }
       )
@@ -1031,41 +1271,111 @@ class LabStockRepository(
   }
 
   companion object {
+    const val MAX_BACKUP_FILE_BYTES = 50L * 1024L * 1024L
+    const val MAX_BACKUP_JSON_CHARS = 10_000_000
+    const val MAX_FIELD_LEN = 500
+    private const val MAX_RECORDS_PER_TABLE = 50_000
+    private const val MAX_LOGS = 200_000
+
+    private fun containsUnsafeControlChars(text: String): Boolean =
+      text.any { it == '\u0000' || (it.isISOControl() && it != '\n' && it != '\r' && it != '\t') }
+
     fun validateBackupPayload(payload: BackupPayload): String? {
       if (payload.schemaVersion !in 1..3) {
         return "Unsupported backup schema version (${payload.schemaVersion})."
       }
+      if (
+        payload.students.size > MAX_RECORDS_PER_TABLE ||
+          payload.inventory.size > MAX_RECORDS_PER_TABLE ||
+          payload.logs.size > MAX_LOGS
+      ) {
+        return "Backup exceeds maximum safe record limits."
+      }
 
+      if (payload.students.any { it.id <= 0L || it.createdAt < 0L }) {
+        return "Backup contains invalid student IDs or timestamps."
+      }
       val studentIds = payload.students.map { it.id }.toSet()
-      val componentIds = payload.inventory.map { it.id }.toSet()
-      if (payload.students.any { it.studentName.isBlank() || it.rollNumber.isBlank() }) {
-        return "Backup contains invalid student records with empty names or roll numbers."
+      if (studentIds.size != payload.students.size) {
+        return "Backup contains duplicate student IDs."
+      }
+      if (
+        payload.students.any {
+          it.studentName.isBlank() ||
+            it.rollNumber.isBlank() ||
+            it.studentName.length > MAX_FIELD_LEN ||
+            it.rollNumber.length > 100 ||
+            containsUnsafeControlChars(it.studentName) ||
+            containsUnsafeControlChars(it.rollNumber)
+        }
+      ) {
+        return "Backup contains invalid student records with empty or malformed fields."
       }
       val distinctRolls = payload.students.map { it.rollNumber.trim().lowercase() }.toSet()
       if (distinctRolls.size != payload.students.size) {
         return "Backup contains duplicate student roll numbers."
       }
+
+      if (payload.inventory.any { it.id <= 0L || it.createdAt < 0L || it.updatedAt < 0L }) {
+        return "Backup contains invalid inventory IDs or timestamps."
+      }
+      val componentIds = payload.inventory.map { it.id }.toSet()
+      if (componentIds.size != payload.inventory.size) {
+        return "Backup contains duplicate component IDs."
+      }
       if (
         payload.inventory.any {
           it.componentName.isBlank() ||
+            it.componentName.length > MAX_FIELD_LEN ||
+            containsUnsafeControlChars(it.componentName) ||
             it.totalQuantity < 0 ||
             it.availableQuantity < 0 ||
+            it.lowStockThreshold < 0 ||
             it.availableQuantity > it.totalQuantity
         }
       ) {
-        return "Backup contains invalid inventory quantities."
+        return "Backup contains invalid inventory quantities or fields."
       }
+
       val validEvents = LogEventType.entries.map { it.dbValue }.toSet()
+      if (payload.logs.any { it.id <= 0L || it.timestamp <= 0L }) {
+        return "Backup contains invalid log IDs or timestamps."
+      }
+      val logIds = payload.logs.map { it.id }.toSet()
+      if (logIds.size != payload.logs.size) {
+        return "Backup contains duplicate log IDs."
+      }
       if (
         payload.logs.any {
           it.quantity <= 0 ||
             it.eventType !in validEvents ||
             it.componentId !in componentIds ||
-            (it.studentId != null && it.studentId !in studentIds)
+            (it.studentId != null && it.studentId !in studentIds) ||
+            containsUnsafeControlChars(it.notes) ||
+            (!it.issueCode.isNullOrBlank() && QrCodeUtils.sanitizeAndValidateIssueQr(it.issueCode) == null)
         }
       ) {
-        return "Backup contains broken transaction log references."
+        return "Backup contains broken transaction log references or invalid fields."
       }
+
+      val issueLogsById =
+        payload.logs.filter { it.eventType == LogEventType.ISSUE.dbValue }.associateBy { it.id }
+      val returnedByIssueId = mutableMapOf<Long, Int>()
+      for (log in payload.logs) {
+        if (log.eventType == LogEventType.RETURN.dbValue && log.relatedIssueLogId != null) {
+          val issue = issueLogsById[log.relatedIssueLogId]
+            ?: return "Backup contains return log referencing a missing issue record."
+          if (issue.componentId != log.componentId) {
+            return "Backup return log component does not match original issue record."
+          }
+          val sum = (returnedByIssueId[log.relatedIssueLogId] ?: 0) + log.quantity
+          if (sum > issue.quantity) {
+            return "Backup contains return quantities exceeding original issued quantity."
+          }
+          returnedByIssueId[log.relatedIssueLogId] = sum
+        }
+      }
+
       return null
     }
   }

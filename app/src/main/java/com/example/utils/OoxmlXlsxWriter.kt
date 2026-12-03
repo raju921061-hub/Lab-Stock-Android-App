@@ -7,6 +7,7 @@ import com.example.domain.models.DashboardSummary
 import com.example.domain.models.ExportFilter
 import com.example.domain.models.IssuedHolding
 import com.example.domain.models.LogEventType
+import com.example.ui.theme.AppLanguage
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -20,6 +21,7 @@ data class ReportSnapshot(
   val students: List<StudentEntity>,
   val logs: List<ActivityLogItem>,
   val activeHoldings: List<IssuedHolding>,
+  val language: AppLanguage = AppLanguage.ENGLISH,
 )
 
 object OoxmlXlsxWriter {
@@ -78,7 +80,17 @@ object OoxmlXlsxWriter {
         buildWorksheetXml(sheet, ::intern)
       }
 
-    ZipOutputStream(outputStream).use { zip ->
+    ZipOutputStream(
+      object : java.io.FilterOutputStream(outputStream) {
+        override fun write(b: ByteArray, off: Int, len: Int) {
+          out.write(b, off, len)
+        }
+
+        override fun close() {
+          flush()
+        }
+      }
+    ).use { zip ->
       writeEntry(zip, "[Content_Types].xml", buildContentTypesXml(sheets.size))
       writeEntry(zip, "_rels/.rels", ROOT_RELS_XML)
       writeEntry(zip, "xl/workbook.xml", buildWorkbookXml(sheets))
@@ -89,6 +101,7 @@ object OoxmlXlsxWriter {
         writeEntry(zip, "xl/worksheets/sheet${index + 1}.xml", xml)
       }
     }
+    outputStream.flush()
   }
 
   private fun buildInventorySummarySheet(

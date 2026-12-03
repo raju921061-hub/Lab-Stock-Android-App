@@ -28,11 +28,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.entities.StudentEntity
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.GlassSecondaryButton
-import com.example.ui.theme.AuroraPearl
-import com.example.ui.theme.IndigoAccent
-import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
+import com.example.ui.theme.neumorphicTextFieldColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +41,7 @@ fun StudentEditorSheet(
   onDismiss: () -> Unit,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val isEdit = editingStudent != null
 
@@ -60,7 +59,8 @@ fun StudentEditorSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = AuroraPearl,
+    containerColor = colors.sheetContainer,
+    contentColor = colors.inkPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
@@ -74,9 +74,10 @@ fun StudentEditorSheet(
       Text(
         text = if (isEdit) strings.navStudents else strings.addStudent,
         style = MaterialTheme.typography.headlineSmall,
-        color = InkPrimary,
+        color = colors.inkPrimary,
       )
 
+      val fieldColors = neumorphicTextFieldColors()
       OutlinedTextField(
         value = name,
         onValueChange = {
@@ -87,6 +88,7 @@ fun StudentEditorSheet(
         placeholder = { Text("Rajat Mittal") },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
+        colors = fieldColors,
         modifier = Modifier.fillMaxWidth().testTag("student_name_input"),
       )
 
@@ -100,6 +102,7 @@ fun StudentEditorSheet(
         placeholder = { Text("15") },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
+        colors = fieldColors,
         modifier = Modifier.fillMaxWidth().testTag("student_roll_input"),
       )
 
@@ -110,6 +113,7 @@ fun StudentEditorSheet(
           label = { Text(strings.tradeFieldLabel) },
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
+          colors = fieldColors,
           modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
@@ -118,6 +122,7 @@ fun StudentEditorSheet(
           label = { Text(strings.branchFieldLabel) },
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
+          colors = fieldColors,
           modifier = Modifier.weight(1f),
         )
       }
@@ -129,6 +134,7 @@ fun StudentEditorSheet(
         placeholder = { Text("2025–2027") },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
+        colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
       )
 
@@ -136,7 +142,7 @@ fun StudentEditorSheet(
         Text(
           text = errorMsg!!,
           style = MaterialTheme.typography.bodySmall,
-          color = LowStockCoral,
+          color = colors.lowStock,
         )
       }
 
@@ -151,7 +157,7 @@ fun StudentEditorSheet(
         )
         GlassPrimaryButton(
           text = strings.save,
-          containerColor = IndigoAccent,
+          containerColor = colors.indigo,
           onClick = {
             if (isEdit) {
               onSaveEdit(editingStudent!!.id, name, rollNo, trade, branch, batch) { ok, msg ->

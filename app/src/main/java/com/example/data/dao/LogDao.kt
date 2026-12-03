@@ -110,6 +110,34 @@ interface LogDao {
     FROM logs l
     INNER JOIN inventory i ON l.componentId = i.id
     LEFT JOIN students s ON l.studentId = s.id
+    ORDER BY l.timestamp DESC, l.id DESC
+    """
+  )
+  suspend fun getAllJoinedLogsOnce(): List<JoinedLogRow>
+
+  @Query(
+    """
+    SELECT 
+      l.id AS id,
+      l.eventType AS eventType,
+      l.studentId AS studentId,
+      s.studentName AS studentName,
+      s.rollNumber AS rollNumber,
+      l.componentId AS componentId,
+      i.componentName AS componentName,
+      i.category AS category,
+      i.unit AS unit,
+      l.quantity AS quantity,
+      l.timestamp AS timestamp,
+      l.zoneId AS zoneId,
+      l.offsetSeconds AS offsetSeconds,
+      l.relatedIssueLogId AS relatedIssueLogId,
+      l.issueCode AS issueCode,
+      l.returnPhotoPath AS returnPhotoPath,
+      l.notes AS notes
+    FROM logs l
+    INNER JOIN inventory i ON l.componentId = i.id
+    LEFT JOIN students s ON l.studentId = s.id
     WHERE l.componentId = :componentId
     ORDER BY l.timestamp DESC, l.id DESC
     """
@@ -146,6 +174,37 @@ interface LogDao {
     """
   )
   fun observeActiveHoldings(): Flow<List<JoinedHoldingRow>>
+
+  @Query(
+    """
+    SELECT 
+      l.id AS issueLogId,
+      l.issueCode AS issueCode,
+      s.id AS studentId,
+      s.studentName AS studentName,
+      s.rollNumber AS rollNumber,
+      s.trade AS trade,
+      s.branch AS branch,
+      i.id AS componentId,
+      i.componentName AS componentName,
+      i.category AS category,
+      i.unit AS unit,
+      l.quantity AS issuedQuantity,
+      COALESCE((SELECT SUM(r.quantity) FROM logs r WHERE r.relatedIssueLogId = l.id AND r.eventType = 'RETURN'), 0) AS returnedQuantity,
+      (l.quantity - COALESCE((SELECT SUM(r.quantity) FROM logs r WHERE r.relatedIssueLogId = l.id AND r.eventType = 'RETURN'), 0)) AS outstandingQuantity,
+      l.timestamp AS issuedAt,
+      l.zoneId AS zoneId,
+      l.offsetSeconds AS offsetSeconds,
+      l.notes AS notes
+    FROM logs l
+    INNER JOIN students s ON l.studentId = s.id
+    INNER JOIN inventory i ON l.componentId = i.id
+    WHERE l.eventType = 'ISSUE'
+      AND (l.quantity - COALESCE((SELECT SUM(r.quantity) FROM logs r WHERE r.relatedIssueLogId = l.id AND r.eventType = 'RETURN'), 0)) > 0
+    ORDER BY l.timestamp DESC, l.id DESC
+    """
+  )
+  suspend fun getActiveHoldingsOnce(): List<JoinedHoldingRow>
 
   @Query(
     """

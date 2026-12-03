@@ -5,9 +5,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -46,21 +43,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
 import com.example.ui.theme.GlassDesignTokens
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.LightAuroraPalette
 import com.example.ui.theme.LocalGlassDesignConfig
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.neumorphicDebossed
 import dev.chrisbanes.haze.HazeState
 
 enum class TopDestination(
@@ -74,6 +67,10 @@ enum class TopDestination(
   HISTORY("nav_history", Icons.Filled.History, Icons.Outlined.History),
 }
 
+/**
+ * Centered extruded matte hardware bottom navigation capsule with a softly pressed/recessed
+ * tactile active tab indicator.
+ */
 @Composable
 fun FloatingGlassNavBar(
   currentDestination: TopDestination,
@@ -82,6 +79,7 @@ fun FloatingGlassNavBar(
   modifier: Modifier = Modifier,
 ) {
   val config = LocalGlassDesignConfig.current
+  val colors = LocalLabStockColors.current
   val strings = LocalStrings.current
   val items = TopDestination.entries
   val selectedIndex = items.indexOf(currentDestination).coerceAtLeast(0)
@@ -99,14 +97,12 @@ fun FloatingGlassNavBar(
       modifier
         .fillMaxWidth()
         .navigationBarsPadding()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
+        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 6.dp),
     contentAlignment = Alignment.Center,
   ) {
     LiquidGlassSurface(
       hazeState = hazeState,
       cornerRadius = GlassDesignTokens.RadiusCapsule,
-      surfaceAlpha = 0.42f,
-      blurRadius = GlassDesignTokens.BlurChrome,
       elevation = GlassDesignTokens.ElevationChrome,
       modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().height(68.dp),
     ) {
@@ -115,37 +111,20 @@ fun FloatingGlassNavBar(
         val pillOffset by
           animateDpAsState(
             targetValue = segmentWidth * selectedIndex,
-            animationSpec =
-              spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-              ),
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
             label = "nav_pill_offset",
           )
 
-        // Luminous glass capsule active pill
+        // Softly pressed / recessed tactile active tab indicator
         Box(
           modifier =
             Modifier.offset(x = pillOffset)
               .width(segmentWidth)
               .fillMaxHeight()
-              .clip(RoundedCornerShape(28.dp))
-              .background(
-                if (config.highContrast) {
-                  Brush.linearGradient(listOf(CeruleanSoft, CeruleanSoft))
-                } else {
-                  LightAuroraPalette.ActiveCapsuleBrush
-                }
-              )
-              .border(
-                border =
-                  BorderStroke(
-                    width = 1.dp,
-                    color =
-                      if (config.highContrast) CeruleanDeep
-                      else Color.White.copy(alpha = 0.95f),
-                  ),
-                shape = RoundedCornerShape(28.dp),
+              .neumorphicDebossed(
+                cornerRadius = 28.dp,
+                depth = 2.5.dp,
+                blurRadius = 5.dp,
               )
         )
 
@@ -159,13 +138,13 @@ fun FloatingGlassNavBar(
             val label = labelFor(destination)
             val tint by
               animateColorAsState(
-                targetValue = if (isSelected) CeruleanDeep else InkMuted,
+                targetValue = if (isSelected) colors.cerulean else colors.inkSecondary,
                 label = "nav_item_tint",
               )
             val iconScale by
               animateFloatAsState(
-                targetValue = if (isSelected && !config.reduceMotion) 1.08f else 1f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                targetValue = if (isSelected && !config.reduceMotion) 0.96f else 1f,
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = 360f),
                 label = "nav_icon_scale",
               )
 
@@ -198,7 +177,7 @@ fun FloatingGlassNavBar(
               Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

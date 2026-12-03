@@ -12,6 +12,8 @@ import com.example.data.dao.StudentDao
 import com.example.data.entities.InventoryEntity
 import com.example.data.entities.LogEntity
 import com.example.data.entities.StudentEntity
+import com.example.security.SecurityUtils
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
   entities = [StudentEntity::class, InventoryEntity::class, LogEntity::class],
@@ -78,22 +80,33 @@ abstract class LabStockDatabase : RoomDatabase() {
       return INSTANCE
         ?: synchronized(this) {
           INSTANCE
-            ?: Room.databaseBuilder(
-                context.applicationContext,
-                LabStockDatabase::class.java,
-                DATABASE_NAME,
-              )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
-              .addCallback(
-                object : Callback() {
-                  override fun onOpen(db: SupportSQLiteDatabase) {
-                    super.onOpen(db)
-                    db.setForeignKeyConstraintsEnabled(true)
-                  }
-                }
-              )
-              .build()
-              .also { INSTANCE = it }
+            ?: run {
+              val appContext = context.applicationContext
+              val builder =
+                Room.databaseBuilder(
+                  appContext,
+                  LabStockDatabase::class.java,
+                  DATABASE_NAME,
+                )
+                  .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                  .addCallback(
+                    object : Callback() {
+                      override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        db.setForeignKeyConstraintsEnabled(true)
+                      }
+                    }
+                  )
+
+              if (SecurityUtils.isSqlCipherNativeAvailable()) {
+                val passphrase = SecurityUtils.getOrCreateDatabasePassphrase(appContext)
+                val dbFile = appContext.getDatabasePath(DATABASE_NAME)
+                SecurityUtils.migratePlaintextDatabaseIfNeeded(dbFile, passphrase)
+                builder.openHelperFactory(SupportOpenHelperFactory(passphrase))
+              }
+
+              builder.build().also { INSTANCE = it }
+            }
         }
     }
   }

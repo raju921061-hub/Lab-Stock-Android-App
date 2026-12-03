@@ -1,6 +1,5 @@
 package com.example.presentation.dashboard
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AssignmentReturn
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.PersonAdd
@@ -54,12 +54,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.entities.InventoryEntity
 import com.example.data.preferences.AppSettings
 import com.example.domain.models.ActivityLogItem
@@ -68,23 +66,17 @@ import com.example.domain.models.LogEventType
 import com.example.domain.models.UniversalSearchResults
 import com.example.ui.components.AnimatedCounterText
 import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.LabStockAnimatedLogo
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.UniversalLiquidGlassSearchBar
-import com.example.ui.theme.CeruleanDeep
-import com.example.ui.theme.CeruleanSoft
-import com.example.ui.theme.IndigoAccent
-import com.example.ui.theme.IndigoSoft
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.IssuedOrange
-import com.example.ui.theme.IssuedOrangeSoft
+import com.example.ui.glass.LiquidGlassOrb
+import com.example.ui.theme.neumorphicTextFieldColors
+import com.example.ui.glass.LiquidGlassThemeSplitToggle
+import com.example.ui.glass.OrbJewelPalette
+import com.example.ui.glass.OrbJewelTone
+import com.example.ui.theme.LocalLabStockColors
 import com.example.ui.theme.LocalStrings
-import com.example.ui.theme.LowStockCoral
-import com.example.ui.theme.LowStockCoralSoft
-import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.MintSuccessSoft
 import com.example.utils.DateTimeUtils
 import dev.chrisbanes.haze.HazeState
 
@@ -100,6 +92,7 @@ fun DashboardScreen(
   onSearchQueryChange: (String) -> Unit,
   onSubmitSearch: (String) -> Unit,
   onClearSearchHistory: () -> Unit,
+  onToggleDarkMode: (Boolean) -> Unit = {},
   onOpenSettings: () -> Unit,
   onIssueClick: () -> Unit,
   onReturnClick: () -> Unit,
@@ -114,15 +107,20 @@ fun DashboardScreen(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   var editingThresholdItem by remember { mutableStateOf<InventoryEntity?>(null) }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-      modifier = Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding(),
+      modifier =
+        Modifier.widthIn(max = 680.dp)
+          .fillMaxSize()
+          .statusBarsPadding()
+          .testTag("dashboard_lazy_column"),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 114.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Section 1: Minimal App Logo & Name + Settings Icon (No Date, Time, Greeting, or Export)
+      // Section 1: Minimal App Logo & Name + Theme Toggle + Settings Icon (No Date/Time/Greeting/Export)
       item {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -134,36 +132,46 @@ fun DashboardScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Image(
-              painter = painterResource(id = R.drawable.labstock_icon_art),
+            LabStockAnimatedLogo(
               contentDescription = settings.appName,
-              modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
+              reduceMotion = settings.reduceMotion,
+              modifier = Modifier.size(42.dp).testTag("dashboard_app_logo"),
             )
             Text(
               text = settings.appName,
               style = MaterialTheme.typography.headlineMedium,
               fontWeight = FontWeight.Bold,
-              color = CeruleanDeep,
+              color = colors.cerulean,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.testTag("dashboard_app_title"),
             )
           }
 
-          LiquidGlassSurface(
-            hazeState = hazeState,
-            cornerRadius = 18.dp,
-            surfaceAlpha = 0.56f,
-            onClick = onOpenSettings,
-            modifier = Modifier.size(48.dp).testTag("settings_button"),
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.Filled.Settings,
-                contentDescription = strings.settingsTitle,
-                tint = InkPrimary,
-                modifier = Modifier.size(22.dp),
-              )
+            LiquidGlassThemeSplitToggle(
+              isDark = colors.isDark,
+              onToggle = onToggleDarkMode,
+            )
+
+            LiquidGlassSurface(
+              hazeState = hazeState,
+              cornerRadius = 18.dp,
+              surfaceAlpha = if (colors.isDark) 0.58f else 0.50f,
+              onClick = onOpenSettings,
+              modifier = Modifier.size(48.dp).testTag("settings_button"),
+            ) {
+              Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Filled.Settings,
+                  contentDescription = strings.settingsTitle,
+                  tint = colors.inkPrimary,
+                  modifier = Modifier.size(22.dp),
+                )
+              }
             }
           }
         }
@@ -184,14 +192,12 @@ fun DashboardScreen(
         )
       }
 
-      // Section 3: Summary Cards (Total Components, Currently Issued, Low Stock)
+      // Section 3: Tactile Matte Summary Cards with Muted Mineral Indicator Dots
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 24.dp,
-            surfaceAlpha = 0.58f,
-            accentBorderColor = CeruleanDeep,
             onClick = onViewInventory,
             modifier = Modifier.fillMaxWidth().testTag("card_total_components"),
           ) {
@@ -200,40 +206,47 @@ fun DashboardScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Column {
-                Text(
-                  text = strings.totalComponents,
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.Bold,
-                  color = CeruleanDeep,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                  Box(
+                    modifier =
+                      Modifier.size(8.dp).clip(CircleShape).background(colors.cerulean)
+                  )
+                  Text(
+                    text = strings.totalComponents,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkSecondary,
+                  )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                   AnimatedCounterText(
                     count = summary.totalStockUnits,
                     style = MaterialTheme.typography.displaySmall,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
                   Spacer(modifier = Modifier.width(8.dp))
                   Text(
                     text =
                       "${summary.totalComponentTypes} ${strings.typesLabel} • ${summary.availableStockUnits} ${strings.available} • ${summary.studentCount} ${strings.navStudents}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkSecondary,
+                    color = colors.inkSecondary,
                     modifier = Modifier.padding(bottom = 4.dp),
                   )
                 }
               }
-              Box(
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(CeruleanSoft),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.Inventory2,
-                  contentDescription = null,
-                  tint = CeruleanDeep,
-                )
-              }
+              Spacer(modifier = Modifier.width(12.dp))
+              LiquidGlassOrb(
+                icon = Icons.Filled.Inventory2,
+                contentDescription = null,
+                tone = OrbJewelPalette.clearFrost(colors.isDark),
+                size = 48.dp,
+                iconSize = 22.dp,
+              )
             }
           }
 
@@ -244,21 +257,27 @@ fun DashboardScreen(
             LiquidGlassSurface(
               hazeState = hazeState,
               cornerRadius = 22.dp,
-              surfaceAlpha = 0.58f,
-              accentBorderColor = IssuedOrange,
               onClick = onReturnClick,
               modifier = Modifier.weight(1f).testTag("card_currently_issued"),
             ) {
               Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                  text = strings.currentlyIssued,
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.Bold,
-                  color = IssuedOrange,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Box(
+                    modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.issued)
+                  )
+                  Text(
+                    text = strings.currentlyIssued,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.SpaceBetween,
@@ -267,41 +286,47 @@ fun DashboardScreen(
                   AnimatedCounterText(
                     count = summary.currentlyIssuedUnits,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = InkPrimary,
+                    color = colors.inkPrimary,
                   )
-                  Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(IssuedOrangeSoft),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Icon(
-                      imageVector = Icons.Filled.Outbox,
-                      contentDescription = null,
-                      tint = IssuedOrange,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
+                  LiquidGlassOrb(
+                    icon = Icons.Filled.Outbox,
+                    contentDescription = null,
+                    tone = OrbJewelPalette.AmberGold,
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                  )
                 }
               }
             }
 
+            val hasLowStock = summary.lowStockCount > 0
             LiquidGlassSurface(
               hazeState = hazeState,
               cornerRadius = 22.dp,
-              surfaceAlpha = 0.58f,
-              accentBorderColor = LowStockCoral,
               onClick = onViewInventory,
               modifier = Modifier.weight(1f).testTag("card_low_stock"),
             ) {
               Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                  text = strings.lowStock,
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.Bold,
-                  color = LowStockCoral,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Box(
+                    modifier =
+                      Modifier.size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (hasLowStock) colors.lowStock else colors.mint)
+                  )
+                  Text(
+                    text = strings.lowStock,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.SpaceBetween,
@@ -310,19 +335,17 @@ fun DashboardScreen(
                   AnimatedCounterText(
                     count = summary.lowStockCount,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = if (summary.lowStockCount > 0) LowStockCoral else InkPrimary,
+                    color = if (hasLowStock) colors.lowStock else colors.inkPrimary,
                   )
-                  Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(LowStockCoralSoft),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Icon(
-                      imageVector = Icons.Filled.WarningAmber,
-                      contentDescription = null,
-                      tint = LowStockCoral,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
+                  LiquidGlassOrb(
+                    icon =
+                      if (hasLowStock) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tone =
+                      if (hasLowStock) OrbJewelPalette.CoralRed else OrbJewelPalette.EmeraldMint,
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                  )
                 }
               }
             }
@@ -332,20 +355,18 @@ fun DashboardScreen(
             LiquidGlassSurface(
               hazeState = hazeState,
               cornerRadius = 22.dp,
-              surfaceAlpha = 0.62f,
-              accentBorderColor = CeruleanDeep,
               modifier = Modifier.fillMaxWidth().testTag("dashboard_empty_inventory_card"),
             ) {
               Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
               ) {
                 Text(
                   text = strings.emptyInventoryMessage,
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.SemiBold,
-                  color = InkPrimary,
+                  color = colors.inkPrimary,
                 )
                 GlassPrimaryButton(
                   text = strings.emptyInventoryCta,
@@ -359,20 +380,19 @@ fun DashboardScreen(
         }
       }
 
-      // Section 4: Primary Quick Actions (Issue, Return, Camera Return, Add Component, Add Student)
+      // Section 4: Tactile Secondary Action Pills (Matte Stone/Obsidian Capsules with Press-Inset)
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           SectionHeaderRow(title = strings.quickActions)
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             QuickActionGlassTile(
               title = strings.issueComponent,
               icon = Icons.Filled.Outbox,
-              accentColor = CeruleanDeep,
-              softBg = CeruleanSoft,
+              orbTone = OrbJewelPalette.clearFrost(colors.isDark),
               hazeState = hazeState,
               onClick = onIssueClick,
               modifier = Modifier.weight(1f).testTag("quick_issue_button"),
@@ -380,20 +400,17 @@ fun DashboardScreen(
             QuickActionGlassTile(
               title = strings.returnComponent,
               icon = Icons.Filled.AssignmentReturn,
-              accentColor = MintSuccess,
-              softBg = MintSuccessSoft,
+              orbTone = OrbJewelPalette.clearFrost(colors.isDark),
               hazeState = hazeState,
               onClick = onReturnClick,
               modifier = Modifier.weight(1f).testTag("quick_return_button"),
             )
           }
 
-          // Prominent Camera Return Card
+          // Camera Return Card preserved intact with clean matte tactile aesthetic (no rainbow border)
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 22.dp,
-            surfaceAlpha = 0.62f,
-            accentBorderColor = MintSuccess,
             onClick = onCameraReturnClick,
             modifier =
               Modifier.fillMaxWidth()
@@ -404,30 +421,25 @@ fun DashboardScreen(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Box(
-                modifier =
-                  Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MintSuccessSoft),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.QrCodeScanner,
-                  contentDescription = strings.cameraReturn,
-                  tint = MintSuccess,
-                  modifier = Modifier.size(24.dp),
-                )
-              }
+              LiquidGlassOrb(
+                icon = Icons.Filled.QrCodeScanner,
+                contentDescription = strings.cameraReturn,
+                tone = OrbJewelPalette.clearFrost(colors.isDark),
+                size = 44.dp,
+                iconSize = 21.dp,
+              )
               Spacer(modifier = Modifier.width(12.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = strings.cameraReturn,
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
-                  color = InkPrimary,
+                  color = colors.inkPrimary,
                 )
                 Text(
                   text = strings.cameraReturnSubtitle,
                   style = MaterialTheme.typography.bodySmall,
-                  color = InkSecondary,
+                  color = colors.inkSecondary,
                 )
               }
             }
@@ -435,13 +447,12 @@ fun DashboardScreen(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             QuickActionGlassTile(
               title = strings.addComponent,
               icon = Icons.Filled.AddBox,
-              accentColor = IssuedOrange,
-              softBg = IssuedOrangeSoft,
+              orbTone = OrbJewelPalette.clearFrost(colors.isDark),
               hazeState = hazeState,
               onClick = onAddComponentClick,
               modifier = Modifier.weight(1f).testTag("quick_add_component_button"),
@@ -449,8 +460,7 @@ fun DashboardScreen(
             QuickActionGlassTile(
               title = strings.addStudent,
               icon = Icons.Filled.PersonAdd,
-              accentColor = IndigoAccent,
-              softBg = IndigoSoft,
+              orbTone = OrbJewelPalette.clearFrost(colors.isDark),
               hazeState = hazeState,
               onClick = onAddStudentClick,
               modifier = Modifier.weight(1f).testTag("quick_add_student_button"),
@@ -473,8 +483,8 @@ fun DashboardScreen(
                 LiquidGlassSurface(
                   hazeState = hazeState,
                   cornerRadius = 20.dp,
-                  surfaceAlpha = 0.60f,
-                  accentBorderColor = LowStockCoral,
+                  surfaceAlpha = if (colors.isDark) 0.60f else 0.56f,
+                  accentBorderColor = colors.lowStock,
                   onClick = { onComponentClick(item.id) },
                   modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -483,30 +493,25 @@ fun DashboardScreen(
                       Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
-                    Box(
-                      modifier =
-                        Modifier.size(38.dp).clip(CircleShape).background(LowStockCoralSoft),
-                      contentAlignment = Alignment.Center,
-                    ) {
-                      Icon(
-                        imageVector = Icons.Filled.WarningAmber,
-                        contentDescription = null,
-                        tint = LowStockCoral,
-                        modifier = Modifier.size(20.dp),
-                      )
-                    }
+                    LiquidGlassOrb(
+                      icon = Icons.Filled.WarningAmber,
+                      contentDescription = null,
+                      tone = OrbJewelPalette.CoralRed,
+                      size = 38.dp,
+                      iconSize = 18.dp,
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                       Text(
                         text = item.componentName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = InkPrimary,
+                        color = colors.inkPrimary,
                       )
                       Text(
                         text =
                           "${item.availableQuantity} ${item.unit} ${strings.available} • ≤ ${item.lowStockThreshold}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = LowStockCoral,
+                        color = colors.lowStock,
                       )
                     }
                     IconButton(
@@ -516,7 +521,7 @@ fun DashboardScreen(
                       Icon(
                         imageVector = Icons.Filled.Tune,
                         contentDescription = strings.lowThresholdLabel,
-                        tint = InkSecondary,
+                        tint = colors.inkSecondary,
                       )
                     }
                   }
@@ -541,13 +546,13 @@ fun DashboardScreen(
           LiquidGlassSurface(
             hazeState = hazeState,
             cornerRadius = 22.dp,
-            surfaceAlpha = 0.56f,
+            surfaceAlpha = if (colors.isDark) 0.56f else 0.52f,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
               text = strings.dashboardEmptyLogs,
               style = MaterialTheme.typography.bodyMedium,
-              color = InkSecondary,
+              color = colors.inkSecondary,
               modifier = Modifier.padding(16.dp),
             )
           }
@@ -571,12 +576,16 @@ fun DashboardScreen(
     var thresholdInput by remember(item.id) { mutableStateOf(item.lowStockThreshold.toString()) }
     AlertDialog(
       onDismissRequest = { editingThresholdItem = null },
+      containerColor = colors.dialogContainer,
+      titleContentColor = colors.inkPrimary,
+      textContentColor = colors.inkSecondary,
       title = { Text(strings.lowThresholdLabel) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             text = "${item.componentName} (${item.unit})",
             style = MaterialTheme.typography.bodyMedium,
+            color = colors.inkSecondary,
           )
           OutlinedTextField(
             value = thresholdInput,
@@ -584,6 +593,7 @@ fun DashboardScreen(
             label = { Text(strings.lowThresholdLabel) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
+            colors = neumorphicTextFieldColors(),
           )
         }
       },
@@ -609,16 +619,16 @@ fun DashboardScreen(
 private fun QuickActionGlassTile(
   title: String,
   icon: ImageVector,
-  accentColor: Color,
-  softBg: Color,
+  orbTone: OrbJewelTone,
   hazeState: HazeState,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = LocalLabStockColors.current
   LiquidGlassSurface(
     hazeState = hazeState,
-    cornerRadius = 22.dp,
-    surfaceAlpha = 0.58f,
+    cornerRadius = 24.dp,
+    surfaceAlpha = if (colors.isDark) 0.58f else 0.54f,
     onClick = onClick,
     modifier = modifier.minimumInteractiveComponentSize(),
   ) {
@@ -626,23 +636,19 @@ private fun QuickActionGlassTile(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(
-        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(softBg),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = accentColor,
-          modifier = Modifier.size(20.dp),
-        )
-      }
+      LiquidGlassOrb(
+        icon = icon,
+        contentDescription = null,
+        tone = orbTone,
+        size = 42.dp,
+        iconSize = 20.dp,
+      )
       Spacer(modifier = Modifier.width(10.dp))
       Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = InkPrimary,
+        color = colors.inkPrimary,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
@@ -660,12 +666,15 @@ fun ActivityTimelineGlassRow(
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalStrings.current
+  val colors = LocalLabStockColors.current
   val (badgeColor, badgeBg, badgeLabel) =
     when (log.eventType) {
-      LogEventType.ISSUE -> Triple(IssuedOrange, IssuedOrangeSoft, strings.currentlyIssued)
-      LogEventType.RETURN -> Triple(MintSuccess, MintSuccessSoft, strings.returned)
-      LogEventType.STOCK_ADDED -> Triple(CeruleanDeep, CeruleanSoft, strings.stockAddedBadge)
-      LogEventType.STOCK_ADJUSTED -> Triple(IndigoAccent, IndigoSoft, strings.stockAdjustedBadge)
+      LogEventType.ISSUE -> Triple(colors.issued, colors.issuedSoft, strings.currentlyIssued)
+      LogEventType.RETURN -> Triple(colors.mint, colors.mintSoft, strings.returned)
+      LogEventType.STOCK_ADDED ->
+        Triple(colors.cerulean, colors.ceruleanSoft, strings.stockAddedBadge)
+      LogEventType.STOCK_ADJUSTED ->
+        Triple(colors.indigo, colors.indigoSoft, strings.stockAdjustedBadge)
     }
 
   val description =
@@ -681,7 +690,7 @@ fun ActivityTimelineGlassRow(
   LiquidGlassSurface(
     hazeState = hazeState,
     cornerRadius = 20.dp,
-    surfaceAlpha = 0.56f,
+    surfaceAlpha = if (colors.isDark) 0.56f else 0.52f,
     onClick = onClick,
     modifier = modifier.fillMaxWidth(),
   ) {
@@ -698,7 +707,7 @@ fun ActivityTimelineGlassRow(
             text = description,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = InkPrimary,
+            color = colors.inkPrimary,
           )
           Text(
             text =
@@ -709,13 +718,13 @@ fun ActivityTimelineGlassRow(
               ),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = InkMuted,
+            color = colors.inkMuted,
           )
           if (log.notes.isNotBlank()) {
             Text(
               text = log.notes,
               style = MaterialTheme.typography.bodySmall,
-              color = InkSecondary,
+              color = colors.inkSecondary,
             )
           }
         }
@@ -724,7 +733,7 @@ fun ActivityTimelineGlassRow(
             Icon(
               imageVector = Icons.Filled.PhotoLibrary,
               contentDescription = strings.capturedPhotoLabel,
-              tint = CeruleanDeep,
+              tint = colors.cerulean,
               modifier = Modifier.size(18.dp),
             )
           }
@@ -734,7 +743,7 @@ fun ActivityTimelineGlassRow(
             Icon(
               imageVector = Icons.Filled.QrCode2,
               contentDescription = strings.qrStickerTitle,
-              tint = CeruleanDeep,
+              tint = colors.cerulean,
               modifier = Modifier.size(18.dp),
             )
           }
